@@ -408,7 +408,8 @@ function ViewerBar({
 
 // The popover's text size (Radix size 2), so the form reads as part of it
 const dropTextClass = 'text-[length:var(--font-size-2)] leading-none';
-const dropFieldClass = `h-9 rounded-sm border-gray-700 bg-gray-900 px-2 text-gray-100 placeholder:text-gray-600 focus-visible:border-gray-400 focus-visible:ring-0 focus-visible:ring-offset-0 ${dropTextClass}`;
+// The board's own surface: a white tint on the dark ground, never the blue-gray
+const dropFieldClass = `h-9 rounded-sm border-white/10 bg-white/[0.03] px-2 text-gray-100 placeholder:text-gray-600 focus-visible:border-sanguine-red focus-visible:ring-0 focus-visible:ring-offset-0 ${dropTextClass}`;
 
 /**
  * Submit a drop toward one tile, from its popover. Posts to the page's action;
@@ -481,7 +482,7 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
         />
         <label
           htmlFor={fileId}
-          className={`shrink-0 cursor-pointer rounded-sm border border-gray-600 bg-gray-800 px-2.5 py-1.5 text-gray-100 transition-colors hover:border-gray-400 hover:bg-gray-700 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gray-400 ${dropTextClass}`}
+          className={`shrink-0 cursor-pointer rounded-sm border border-white/20 bg-white/[0.06] px-2.5 py-1.5 text-gray-100 transition-colors hover:border-white/40 hover:bg-white/10 peer-focus-visible:border-sanguine-red ${dropTextClass}`}
         >
           Screenshot
         </label>
