@@ -8,10 +8,12 @@ import {
 /**
  * Where a bingo tile's item list comes from: the collection log, one source
  * per page (a boss, a raid, a clue tier...) with the drops it tracks, each
- * under the game's item id. Staff pick a source in the board editor and remove
- * what should not count.
+ * under the game's item id, plus one for all bosses and one for all raids.
+ * Staff pick a source in the board editor and remove what should not count.
  */
 export interface IDropSource {
+  /** What a tile's `itemSources` holds: "bosses/vorkath", or "bosses" for all */
+  key: string;
   /** "Bosses", "Raids", ... */
   group: string;
   name: string;
@@ -27,12 +29,16 @@ const GROUP_ORDER: (keyof ITempleClogCategories)[] = [
   'other',
 ];
 
+// The groups a tile can be about as a whole ("any boss drop")
+const WHOLE_GROUPS: (keyof ITempleClogCategories)[] = ['bosses', 'raids'];
+
 export const dropSources = (
   categories: ITempleClogCategories,
   itemNames: Record<string, string>,
-): IDropSource[] =>
-  GROUP_ORDER.flatMap(group =>
+): IDropSource[] => {
+  const pages = GROUP_ORDER.flatMap(group =>
     Object.entries(categories[group] ?? {}).map(([key, ids]) => ({
+      key: `${group}/${key}`,
       group: CATEGORY_GROUP_LABELS[group],
       name: formatCategoryName(key),
       items: ids.flatMap(id =>
@@ -40,6 +46,14 @@ export const dropSources = (
       ),
     })),
   ).filter(source => source.items.length > 0);
+  const whole = WHOLE_GROUPS.map(group => ({
+    key: group,
+    group: CATEGORY_GROUP_LABELS[group],
+    name: `All ${CATEGORY_GROUP_LABELS[group].toLowerCase()}`,
+    items: sourceItems(pages.filter(page => page.key.startsWith(`${group}/`))),
+  })).filter(source => source.items.length > 0);
+  return [...whole, ...pages];
+};
 
 const has = (text: string, typed: string) => text.toLowerCase().includes(typed);
 const startsFirst =
@@ -91,6 +105,21 @@ export const sourceItems = (sources: IDropSource[]): IBingoTileItem[] =>
     [],
     sources.flatMap(source => source.items),
   );
+
+/**
+ * What counts on an "all drops except" tile: every drop of the sources with
+ * those keys, less the excluded ones.
+ */
+export const itemsExcept = (
+  sources: IDropSource[],
+  keys: string[],
+  excluded: IBingoTileItem[],
+): IBingoTileItem[] => {
+  const out = new Set(excluded.map(nameKey));
+  return sourceItems(
+    sources.filter(source => keys.includes(source.key)),
+  ).filter(item => !out.has(nameKey(item)));
+};
 
 /** Items whose name matches what was typed, ones starting with it first. */
 export const searchItems = (

@@ -35,6 +35,13 @@ export interface IBingoTileInput {
    * nothing else is taken; without one the item is free text.
    */
   items?: IBingoTileItem[];
+  /**
+   * An "all drops except" list: the collection log pages it takes every drop
+   * of (`IDropSource.key`) and the drops of those pages that do not count.
+   * `items` still holds what counts, worked out when the list is edited.
+   */
+  itemSources?: string[];
+  excludedItems?: IBingoTileItem[];
   tiers: IBingoTierInput[];
 }
 
@@ -53,6 +60,8 @@ export interface IBingoTileLike {
   imageUrl: string | null;
   /** Absent from an events API that predates item lists */
   items?: IBingoTileItem[];
+  itemSources?: string[];
+  excludedItems?: IBingoTileItem[];
   tiers: IBingoTierInput[];
 }
 
@@ -76,19 +85,19 @@ export const emptyBingoTiles = (size: number): IBingoTileInput[] =>
   Array.from({ length: size * size }, newBingoTile);
 
 /** A served board back into builder inputs, each tile keeping its id. */
+const toItemInputs = (items: IBingoTileItem[]): IBingoTileItem[] =>
+  items.map(({ name, itemId }) => ({ name, ...(itemId ? { itemId } : {}) }));
+
 export const toBingoTileInputs = (tiles: IBingoTileLike[]): IBingoTileInput[] =>
   tiles.map(tile => ({
     id: tile.id,
     name: tile.name,
     ...(tile.description ? { description: tile.description } : {}),
     ...(tile.imageUrl ? { imageUrl: tile.imageUrl } : {}),
-    ...(tile.items?.length
-      ? {
-          items: tile.items.map(({ name, itemId }) => ({
-            name,
-            ...(itemId ? { itemId } : {}),
-          })),
-        }
+    ...(tile.items?.length ? { items: toItemInputs(tile.items) } : {}),
+    ...(tile.itemSources?.length ? { itemSources: tile.itemSources } : {}),
+    ...(tile.excludedItems?.length
+      ? { excludedItems: toItemInputs(tile.excludedItems) }
       : {}),
     tiers: tile.tiers.map(({ quantity, points }) => ({ quantity, points })),
   }));
@@ -333,6 +342,9 @@ const parseTileItem = (raw: unknown): IBingoTileItem[] =>
       ]
     : [];
 
+const parseTileItems = (raw: unknown): IBingoTileItem[] =>
+  Array.isArray(raw) ? raw.flatMap(parseTileItem) : [];
+
 const parseTile = (raw: unknown): IBingoTileInput | null => {
   if (!isRecord(raw) || !Array.isArray(raw.tiers)) {
     return null;
@@ -350,15 +362,19 @@ const parseTile = (raw: unknown): IBingoTileInput | null => {
   const id = optionalText(raw.id);
   const description = optionalText(raw.description);
   const imageUrl = optionalText(raw.imageUrl);
-  const items = Array.isArray(raw.items)
-    ? raw.items.flatMap(parseTileItem)
+  const items = parseTileItems(raw.items);
+  const itemSources = Array.isArray(raw.itemSources)
+    ? raw.itemSources.filter((key): key is string => typeof key === 'string')
     : [];
+  const excludedItems = parseTileItems(raw.excludedItems);
   return {
     ...(id ? { id } : {}),
     name: typeof raw.name === 'string' ? raw.name.trim() : '',
     ...(description ? { description } : {}),
     ...(imageUrl ? { imageUrl } : {}),
     ...(items.length ? { items } : {}),
+    ...(itemSources.length ? { itemSources } : {}),
+    ...(excludedItems.length ? { excludedItems } : {}),
     tiers,
   };
 };

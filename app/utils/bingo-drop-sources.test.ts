@@ -3,6 +3,7 @@ import {
   addItems,
   dropSources,
   findItem,
+  itemsExcept,
   matchItems,
   searchDropSources,
   searchItems,
@@ -24,9 +25,26 @@ const names = {
 };
 
 describe('dropSources', () => {
-  it('lists each collection log page with its drops and their item ids, bosses and raids first', () => {
+  it('lists all bosses and all raids, then each collection log page with its drops and their item ids', () => {
     expect(dropSources(categories, names)).toEqual([
       {
+        key: 'bosses',
+        group: 'Bosses',
+        name: 'All bosses',
+        items: [
+          { name: 'Pet general Graardor', itemId: 1 },
+          { name: 'Bandos hilt', itemId: 2 },
+          { name: 'Vorki', itemId: 3 },
+        ],
+      },
+      {
+        key: 'raids',
+        group: 'Raids',
+        name: 'All raids',
+        items: [{ name: 'Twisted bow', itemId: 4 }],
+      },
+      {
+        key: 'bosses/general_graardor',
         group: 'Bosses',
         name: 'General Graardor',
         // An id with no name is left out
@@ -36,16 +54,19 @@ describe('dropSources', () => {
         ],
       },
       {
+        key: 'bosses/vorkath',
         group: 'Bosses',
         name: 'Vorkath',
         items: [{ name: 'Vorki', itemId: 3 }],
       },
       {
+        key: 'raids/chambers_of_xeric',
         group: 'Raids',
         name: 'Chambers of Xeric',
         items: [{ name: 'Twisted bow', itemId: 4 }],
       },
       {
+        key: 'other/all_pets',
         group: 'Other',
         name: 'All Pets',
         items: [
@@ -62,6 +83,7 @@ describe('searchDropSources', () => {
 
   it('matches on the name, names starting with what was typed first', () => {
     expect(searchDropSources(sources, ' r', 10).map(s => s.name)).toEqual([
+      'All raids',
       'Chambers of Xeric',
       'General Graardor',
       'Vorkath',
@@ -108,6 +130,30 @@ describe('addItems', () => {
         ],
       ),
     ).toEqual([{ name: 'Bandos hilt' }, { name: 'Vorki', itemId: 3 }]);
+  });
+});
+
+describe('itemsExcept', () => {
+  const sources = dropSources(categories, names);
+
+  it('takes every drop of the chosen sources, less the exceptions', () => {
+    expect(
+      itemsExcept(
+        sources,
+        ['bosses/general_graardor', 'bosses/vorkath'],
+        [{ name: 'pet general graardor' }],
+      ),
+    ).toEqual([
+      { name: 'Bandos hilt', itemId: 2 },
+      { name: 'Vorki', itemId: 3 },
+    ]);
+    expect(itemsExcept(sources, ['raids'], [])).toEqual([
+      { name: 'Twisted bow', itemId: 4 },
+    ]);
+  });
+
+  it('counts nothing for a source the collection log no longer has', () => {
+    expect(itemsExcept(sources, ['bosses/gone'], [])).toEqual([]);
   });
 });
 

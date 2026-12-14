@@ -40,6 +40,9 @@ export interface IBingoTile {
    * Empty (or absent, from an older events API) means the item is free text.
    */
   items?: IBingoTileItem[];
+  /** How the editor built an "all drops except" list; empty for a plain one */
+  itemSources?: string[];
+  excludedItems?: IBingoTileItem[];
   /** Approved drops that max the tile out */
   quantity: number;
   tiers: IBingoTier[];

@@ -214,8 +214,8 @@ export function BingoBoardBuilder({
           <TileItemsPicker
             // Typed text does not follow the selection to another tile
             key={selectedIndex}
-            items={selectedTile.items ?? []}
-            onChange={items => patchTile(selectedIndex, { items })}
+            list={selectedTile}
+            onChange={list => patchTile(selectedIndex, list)}
             sources={dropSources}
           />
         </Box>
