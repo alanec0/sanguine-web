@@ -43,6 +43,11 @@ import {
   IGuildRole,
   IGuildTextChannel,
 } from '~/services/discord-admin-service.server';
+import {
+  getClogCategories,
+  getClogItemNames,
+} from '~/services/temple-api-service.server';
+import { dropSources, IDropSource } from '~/utils/bingo-drop-sources';
 import { adminBingoPath, bingoPath, bingoRef } from '~/utils/bingo-ref';
 import { isOpenBingo } from '~/utils/bingo-view';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
@@ -138,16 +143,22 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     // ids instead of failing the page, and no roster just means the member
     // typeahead only takes raw ids.
     const server = bingo?.event.guildId ?? guildId;
-    const [channels, roles, members] = await Promise.all([
+    const [channels, roles, members, sources] = await Promise.all([
       getGuildTextChannels(server).catch(() => [] as IGuildTextChannel[]),
       getGuildRoles(server).catch(() => [] as IGuildRole[]),
       getRoster().catch(() => [] as IPickerMember[]),
+      // The collection log, already cached for a day by its own pages. Without
+      // it the editor still takes item names typed by hand.
+      Promise.all([getClogCategories(), getClogItemNames()])
+        .then(([categories, names]) => dropSources(categories, names))
+        .catch(() => [] as IDropSource[]),
     ]);
     return {
       bingo,
       channels,
       roles,
       members,
+      dropSources: sources,
       guilds,
       guildId: server,
       // Sanguine's own bingo is the one at /bingo while it is open
@@ -167,6 +178,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       channels: [] as IGuildTextChannel[],
       roles: [] as IGuildRole[],
       members: [] as IPickerMember[],
+      dropSources: [] as IDropSource[],
       guilds: [] as IBotGuild[],
       guildId: HOME_GUILD_ID,
       publicPath: bingoPath(),
@@ -609,6 +621,7 @@ function CreateBingoForm({
   guildId: string;
 }) {
   const actionData = useActionData<typeof action>();
+  const { dropSources } = useLoaderData<typeof loader>();
   const submitting = usePendingIntent() === 'create';
   const serverName = guilds.find(guild => guild.id === guildId)?.name;
   const draft = useBoardDraft(
@@ -692,6 +705,7 @@ function CreateBingoForm({
             size={draft.board.size}
             tiles={draft.board.tiles}
             onChange={draft.setTiles}
+            dropSources={dropSources}
           />
         </div>
         {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
@@ -1236,6 +1250,7 @@ function EditBoardSection({
   lockedTileIds: Set<string>;
 }) {
   const actionData = useActionData<typeof action>();
+  const { dropSources } = useLoaderData<typeof loader>();
   const submitting = usePendingIntent() === 'updateboard';
   const draft = useBoardDraft(
     {
@@ -1285,6 +1300,7 @@ function EditBoardSection({
           tiles={draft.board.tiles}
           onChange={draft.setTiles}
           lockedTileIds={live ? lockedTileIds : undefined}
+          dropSources={dropSources}
         />
         {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
         {actionData?.intent === 'updateboard' && actionData.errors && (

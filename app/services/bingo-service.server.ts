@@ -34,6 +34,11 @@ export interface IBingoTile {
   name: string;
   description: string | null;
   imageUrl: string | null;
+  /**
+   * The drops that count, when the tile lists them: a submission must name one.
+   * Empty (or absent, from an older events API) means the item is free text.
+   */
+  items?: string[];
   /** Approved drops that max the tile out */
   quantity: number;
   tiers: IBingoTier[];

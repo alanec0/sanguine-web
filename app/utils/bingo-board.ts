@@ -21,6 +21,11 @@ export interface IBingoTileInput {
   description?: string;
   /** Admin-picked OSRS wiki artwork (wiki-hosted URLs only) */
   imageUrl?: string;
+  /**
+   * The drops that count, by name. With a list, players pick the item from it
+   * and nothing else is taken; without one the item is free text.
+   */
+  items?: string[];
   tiers: IBingoTierInput[];
 }
 
@@ -37,6 +42,8 @@ export interface IBingoTileLike {
   name: string;
   description: string | null;
   imageUrl: string | null;
+  /** Absent from an events API that predates item lists */
+  items?: string[];
   tiers: IBingoTierInput[];
 }
 
@@ -66,6 +73,7 @@ export const toBingoTileInputs = (tiles: IBingoTileLike[]): IBingoTileInput[] =>
     name: tile.name,
     ...(tile.description ? { description: tile.description } : {}),
     ...(tile.imageUrl ? { imageUrl: tile.imageUrl } : {}),
+    ...(tile.items?.length ? { items: tile.items } : {}),
     tiers: tile.tiers.map(({ quantity, points }) => ({ quantity, points })),
   }));
 
@@ -316,11 +324,15 @@ const parseTile = (raw: unknown): IBingoTileInput | null => {
   const id = optionalText(raw.id);
   const description = optionalText(raw.description);
   const imageUrl = optionalText(raw.imageUrl);
+  const items = Array.isArray(raw.items)
+    ? raw.items.filter((item): item is string => typeof item === 'string')
+    : [];
   return {
     ...(id ? { id } : {}),
     name: typeof raw.name === 'string' ? raw.name.trim() : '',
     ...(description ? { description } : {}),
     ...(imageUrl ? { imageUrl } : {}),
+    ...(items.length ? { items } : {}),
     tiers,
   };
 };

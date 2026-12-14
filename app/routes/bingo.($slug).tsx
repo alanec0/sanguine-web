@@ -70,6 +70,7 @@ import {
   startsInLabel,
   withAlpha,
 } from '~/utils/bingo-view';
+import { matchItems } from '~/utils/bingo-drop-sources';
 import dayjs, { useHydrated, useLocalDayjs } from '~/utils/dayjs';
 import { pageMeta } from '~/utils/seo';
 import { BINGO_COMPETITION_ID } from '~/utils/events-config';
@@ -412,6 +413,110 @@ const dropTextClass = 'text-[length:var(--font-size-2)] leading-none';
 const dropFieldClass = `h-9 rounded-sm border-white/10 bg-white/[0.03] px-2 text-gray-100 placeholder:text-gray-600 focus-visible:border-sanguine-red focus-visible:ring-0 focus-visible:ring-offset-0 ${dropTextClass}`;
 
 /**
+ * What dropped, on a tile that lists what counts: a filter over that list. The
+ * item is picked, never typed in, so a drop has one spelling everywhere. The
+ * list sits in the form's flow, where the popover's own scroll reaches it.
+ */
+function DropItemPicker({
+  items,
+  text,
+  picked,
+  onText,
+}: {
+  items: string[];
+  text: string;
+  picked: string | undefined;
+  onText: (text: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
+  const listed = open && !picked;
+  const matches = listed ? matchItems(items, text) : [];
+
+  // The popover scrolls on a small screen: bring the list it just grew into view
+  useEffect(() => {
+    if (listed) {
+      listRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [listed]);
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex(i => Math.min(i + 1, matches.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex(i => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter' && matches.length) {
+      // Enter picks the item; it submits only once one is picked
+      e.preventDefault();
+      onText(matches[Math.min(activeIndex, matches.length - 1)]);
+    }
+  };
+
+  return (
+    <>
+      <input type="hidden" name="item" value={picked ?? ''} />
+      <Input
+        value={text}
+        onChange={e => {
+          onText(e.target.value);
+          setActiveIndex(0);
+        }}
+        onFocus={e => {
+          setOpen(true);
+          // Typing over a picked item starts a new search
+          e.currentTarget.select();
+        }}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKeyDown}
+        placeholder="Pick what dropped"
+        aria-label="What dropped"
+        autoComplete="off"
+        role="combobox"
+        aria-expanded={listed}
+        aria-autocomplete="list"
+        className={dropFieldClass}
+      />
+      {listed && (
+        <ul
+          ref={listRef}
+          role="listbox"
+          className={`max-h-44 overflow-y-auto rounded-sm border border-white/10 ${dropTextClass}`}
+        >
+          {matches.map((item, index) => (
+            <li key={item} role="option" aria-selected={index === activeIndex}>
+              <button
+                type="button"
+                // mousedown fires before the input's blur, so the pick lands
+                onMouseDown={e => {
+                  e.preventDefault();
+                  onText(item);
+                }}
+                onMouseEnter={() => setActiveIndex(index)}
+                className={`w-full cursor-pointer px-2 py-1.5 text-left ${
+                  index === activeIndex
+                    ? 'bg-sanguine-red/10 text-white'
+                    : 'text-gray-300'
+                }`}
+              >
+                {item}
+              </button>
+            </li>
+          ))}
+          {matches.length === 0 && (
+            <li className="px-2 py-1.5 text-gray-600">
+              Not on this tile&apos;s list
+            </li>
+          )}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/**
  * Submit a drop toward one tile, from its popover. Posts to the page's action;
  * staff approve it in Discord as they do one sent with /bingo submit.
  */
@@ -420,6 +525,13 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
   const formRef = useRef<HTMLFormElement>(null);
   const fileId = useId();
   const [file, setFile] = useState<{ name: string; problem: string | null }>();
+  // With a list of what counts the item is picked from it; a lone item is a given
+  const items = tile.items ?? [];
+  const onlyItem = items.length === 1 ? items[0] : '';
+  const [itemText, setItemText] = useState(onlyItem);
+  const pickedItem = items.find(
+    item => item.toLowerCase() === itemText.trim().toLowerCase(),
+  );
   const busy = fetcher.state !== 'idle';
   const result = fetcher.state === 'idle' ? fetcher.data : undefined;
   const submitted = !!result && 'submitted' in result;
@@ -430,8 +542,9 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
     if (submitted) {
       formRef.current?.reset();
       setFile(undefined);
+      setItemText(onlyItem);
     }
-  }, [submitted]);
+  }, [submitted, onlyItem]);
 
   return (
     <fetcher.Form
@@ -445,14 +558,23 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
       <Text size="1" className="text-gray-600">
         Submit a drop
       </Text>
-      <Input
-        name="item"
-        required
-        maxLength={100}
-        placeholder="What dropped"
-        aria-label="What dropped"
-        className={dropFieldClass}
-      />
+      {items.length > 0 ? (
+        <DropItemPicker
+          items={items}
+          text={itemText}
+          picked={pickedItem}
+          onText={setItemText}
+        />
+      ) : (
+        <Input
+          name="item"
+          required
+          maxLength={100}
+          placeholder="What dropped"
+          aria-label="What dropped"
+          className={dropFieldClass}
+        />
+      )}
       <Input
         name="note"
         maxLength={500}
@@ -505,7 +627,7 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
         variant="primary"
         type="submit"
         loading={busy}
-        disabled={!!file?.problem}
+        disabled={!!file?.problem || (items.length > 0 && !pickedItem)}
         className={`self-end px-3 py-1.5 ${dropTextClass}`}
       >
         Submit
@@ -1284,6 +1406,8 @@ function TeamTile({
         size="1"
         // Never taller than the room the screen has: the form stays reachable
         className="max-h-[var(--radix-popover-content-available-height)] max-w-80 overflow-y-auto"
+        // Looking at a tile must not open the drop form's item list, or a phone's keyboard
+        onOpenAutoFocus={event => event.preventDefault()}
       >
         <Flex direction="column" gap="1">
           <Text size="1" className="text-gray-600">

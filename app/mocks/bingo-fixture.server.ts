@@ -22,6 +22,8 @@ type TileSeed = {
   drops?: string[];
   description?: string;
   image?: string;
+  /** The drops that count; absent = the item is free text */
+  items?: string[];
   tiers: [number, number][];
 };
 
@@ -40,9 +42,36 @@ const tileSeeds: TileSeed[] = [
       'Crystal weapon seed',
       'Enhanced crystal weapon seed',
     ],
+    items: [
+      'Crystal armour seed',
+      'Crystal weapon seed',
+      'Enhanced crystal weapon seed',
+    ],
     tiers: threeTier,
   },
-  { name: 'Any GWD unique', drops: ['Bandos tassets'], tiers: [[1, 3]] },
+  {
+    name: 'Any GWD unique',
+    drops: ['Bandos tassets'],
+    items: [
+      'Bandos chestplate',
+      'Bandos tassets',
+      'Bandos boots',
+      'Bandos hilt',
+      'Armadyl helmet',
+      'Armadyl chestplate',
+      'Armadyl chainskirt',
+      'Armadyl hilt',
+      'Saradomin sword',
+      "Saradomin's light",
+      'Armadyl crossbow',
+      'Saradomin hilt',
+      'Steam battlestaff',
+      'Zamorakian spear',
+      'Staff of the dead',
+      'Zamorak hilt',
+    ],
+    tiers: [[1, 3]],
+  },
   {
     name: 'KBD heads',
     // One item typed three ways, as a free-text field gets it
@@ -177,6 +206,7 @@ const tiles: IBingoTile[] = tileSeeds.map((seed, index) => ({
   imageUrl: seed.image
     ? `https://oldschool.runescape.wiki/images/${seed.image}`
     : null,
+  items: seed.items ?? [],
   quantity: seed.tiers[seed.tiers.length - 1][0],
   tiers: seed.tiers.map(([quantity, points], t) => ({
     tier: t + 1,

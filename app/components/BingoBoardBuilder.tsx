@@ -5,6 +5,7 @@ import { Input } from '~/components/input';
 import { Label } from '~/components/label';
 import { TileArt } from '~/components/TileArt';
 import { TileImagePicker } from '~/components/TileImagePicker';
+import { TileItemsPicker } from '~/components/TileItemsPicker';
 import { WholeNumberInput } from '~/components/WholeNumberInput';
 import {
   BINGO_MAX_TIERS,
@@ -17,6 +18,7 @@ import {
   swapBingoTiles,
   tierProblem,
 } from '~/utils/bingo-board';
+import type { IDropSource } from '~/utils/bingo-drop-sources';
 import { getTileImageUrl } from '~/utils/tile-race-images';
 
 /**
@@ -34,6 +36,8 @@ interface IBingoBoardBuilderProps {
    * and the events API refuses to drop a tile teams have progress on.
    */
   lockedTileIds?: Set<string>;
+  /** Collection log pages a tile's item list is filled from */
+  dropSources: IDropSource[];
 }
 
 const LOCKED_HINT =
@@ -54,6 +58,7 @@ export function BingoBoardBuilder({
   tiles,
   onChange,
   lockedTileIds,
+  dropSources,
 }: IBingoBoardBuilderProps) {
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -205,6 +210,13 @@ export function BingoBoardBuilder({
           <TierEditor
             tiers={selectedTile.tiers}
             onChange={tiers => patchTile(selectedIndex, { tiers })}
+          />
+          <TileItemsPicker
+            // Typed text does not follow the selection to another tile
+            key={selectedIndex}
+            items={selectedTile.items ?? []}
+            onChange={items => patchTile(selectedIndex, { items })}
+            sources={dropSources}
           />
         </Box>
       )}
