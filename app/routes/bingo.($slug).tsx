@@ -1,13 +1,18 @@
 import {
+  ActionFunctionArgs,
+  Form,
   LoaderFunctionArgs,
   MetaFunction,
   Link,
   ShouldRevalidateFunction,
+  data,
+  redirect,
+  useFetcher,
   useLoaderData,
   useRevalidator,
   useSearchParams,
 } from 'react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Box, Flex, Popover, Table, Text } from '@radix-ui/themes';
 import { getBingo, getBingos } from '~/services/bingo-service.server';
@@ -21,7 +26,17 @@ import type {
 import {
   getAdminBingo,
   getLatestAdminBingo,
+  submitBingoDrop,
 } from '~/services/events-admin-service.server';
+import { eventsApiFailure } from '~/services/event-admin.server';
+import {
+  clearedParticipantCookie,
+  getParticipantId,
+} from '~/services/participant.server';
+import { audit } from '~/services/audit.server';
+import { DiscordSignIn } from '~/components/DiscordSignIn';
+import { Button } from '~/components/button';
+import { Input } from '~/components/input';
 import { getBingoPeople } from '~/services/member-names.server';
 import { bingoPath, bingoRef } from '~/utils/bingo-ref';
 import { PageHeader } from '~/components/PageHeader';
@@ -44,7 +59,11 @@ import {
   bingoTierByTile,
   bingoTileState,
   latestBingoDrops,
+  MAX_SCREENSHOT_BYTES,
   publicBingoEvent,
+  SCREENSHOT_TYPES,
+  screenshotProblem,
+  viewerTeam,
   bingoStars,
   bingoTierFills,
   startsInLabel,
@@ -85,7 +104,7 @@ const toDropView = (
 const isOpen = (event: IBingo['event']) =>
   event.status === 'DRAFT' || event.status === 'ACTIVE';
 
-export async function loader({ params }: LoaderFunctionArgs) {
+export async function loader({ params, request }: LoaderFunctionArgs) {
   // /bingo is Sanguine's own bingo; /bingo/<slug> is any bingo by name: another
   // clan event running in its own server, or one from the archive
   const { slug } = params;
@@ -116,8 +135,10 @@ export async function loader({ params }: LoaderFunctionArgs) {
     .map(event => ({ slug: event.slug, name: event.name }));
   // A draft is served too: the page shows its board under a "starts at" notice
   if (!bingo) {
-    return { bingo: null, unavailable, others, slug };
+    return { bingo: null, unavailable, others, slug, viewer: null };
   }
+  // A visitor who came through a personal link or Discord sign-in
+  const viewerId = await getParticipantId(request);
   // An ended bingo is no longer the open one, but its final standings still say
   // who got each drop. By slug the admin read already has them; Sanguine's own
   // comes from the latest admin read, when that is the same event.
@@ -130,18 +151,28 @@ export async function loader({ params }: LoaderFunctionArgs) {
     (adminBingo?.standings ?? []).map(standing => [standing.teamId, standing]),
   );
   const { nameByDiscordId, guestIds } = await getBingoPeople(adminBingo, [
-    ...new Set(
-      [...adminStandingByTeamId.values()].flatMap(standing => [
+    ...new Set([
+      ...[...adminStandingByTeamId.values()].flatMap(standing => [
         ...standing.memberDiscordIds,
         ...standing.approvedDrops.map(drop => drop.submittedByDiscordId),
       ]),
-    ),
+      ...(viewerId ? [viewerId] : []),
+    ]),
   ]);
+  // Their own name and team are all the page learns about them
+  const viewer = viewerId
+    ? {
+        name: nameByDiscordId[viewerId] ?? null,
+        teamId:
+          viewerTeam(adminBingo?.standings ?? [], viewerId)?.teamId ?? null,
+      }
+    : null;
 
   return {
     unavailable: false,
     others,
     slug,
+    viewer,
     bingo: {
       event: publicBingoEvent(bingo.event),
       board: {
@@ -182,6 +213,69 @@ export async function loader({ params }: LoaderFunctionArgs) {
       }),
     },
   };
+}
+
+// Room for the form's other fields around the screenshot
+const MAX_SUBMIT_BYTES = MAX_SCREENSHOT_BYTES + 64 * 1024;
+
+/**
+ * A signed-in participant submits a drop (`submit`), or signs out (`signout`).
+ * Who they are comes from their cookie alone; the events API decides the rest
+ * (their team, the tile, whether it can take another drop) and words any refusal.
+ */
+export async function action({ request, params }: ActionFunctionArgs) {
+  const { slug } = params;
+  // Sized before it is read: the upload is held in memory on its way through
+  const length = Number(request.headers.get('Content-Length'));
+  if (!Number.isFinite(length) || length <= 0 || length > MAX_SUBMIT_BYTES) {
+    return data(
+      {
+        intent: 'submit',
+        errors: ['The screenshot is too large: 10 MB at most.'],
+      },
+      { status: 413 },
+    );
+  }
+  const formData = await request.formData();
+  const intent = String(formData.get('intent'));
+  if (intent === 'signout') {
+    return redirect(bingoPath(slug), {
+      headers: { 'Set-Cookie': await clearedParticipantCookie() },
+    });
+  }
+  if (intent !== 'submit') {
+    return data({ intent, errors: ['Unknown action'] }, { status: 400 });
+  }
+  const discordId = await getParticipantId(request);
+  if (!discordId) {
+    return data(
+      { intent, errors: ['Sign in again to submit a drop.'] },
+      { status: 401 },
+    );
+  }
+  const screenshot = formData.get('screenshot');
+  const tile = String(formData.get('tile') ?? '');
+  const item = String(formData.get('item') ?? '').trim();
+  const note = String(formData.get('note') ?? '').trim();
+  const problem =
+    screenshot instanceof File
+      ? screenshotProblem(screenshot) ?? (item ? null : 'Say what dropped.')
+      : 'Attach a screenshot of the drop.';
+  if (problem || !(screenshot instanceof File)) {
+    return data({ intent, errors: [problem] }, { status: 400 });
+  }
+  audit('participant.submit', { discordId, bingo: bingoRef(slug), tile });
+  try {
+    const submitted = await submitBingoDrop(bingoRef(slug), discordId, {
+      tile,
+      item,
+      ...(note ? { note } : {}),
+      screenshot,
+    });
+    return { intent, errors: null, submitted: submitted.tile };
+  } catch (e) {
+    return eventsApiFailure(e, intent);
+  }
 }
 
 // Switching teams only changes ?team=, which needs no refetch
@@ -250,9 +344,12 @@ const gridStyle = (size: number) => ({
 });
 
 export default function BingoRoute() {
-  const { bingo, unavailable, others, slug } = useLoaderData<typeof loader>();
+  const { bingo, unavailable, others, slug, viewer } =
+    useLoaderData<typeof loader>();
   if (bingo) {
-    return <BingoBoards bingo={bingo} slug={slug} others={others} />;
+    return (
+      <BingoBoards bingo={bingo} slug={slug} others={others} viewer={viewer} />
+    );
   }
   if (unavailable) {
     return <BingoUnavailable />;
@@ -274,6 +371,153 @@ export default function BingoRoute() {
 interface IOtherBingo {
   slug: string;
   name: string;
+}
+
+/** The signed-in visitor: their name where one is known, and their team here if any. */
+interface IViewer {
+  name: string | null;
+  teamId: string | null;
+}
+
+/**
+ * Who the page thinks the visitor is, on a running bingo: how to sign in to
+ * submit drops, or who they are signed in as and how to stop being them.
+ */
+function ViewerBar({
+  viewer,
+  teams,
+  slug,
+}: {
+  viewer: IViewer | null;
+  teams: ITeamView[];
+  slug?: string;
+}) {
+  if (!viewer) {
+    return (
+      <Flex align="center" gap="3" wrap="wrap" className="mb-4">
+        <Text size="3" className="text-gray-400">
+          On a team? Sign in to submit drops here: press{' '}
+          <span className="text-gray-100">Get my website link</span> in the
+          bingo&apos;s Discord server (or type{' '}
+          <span className="text-gray-100">/bingo web</span>), or
+        </Text>
+        <DiscordSignIn returnTo={bingoPath(slug)} />
+      </Flex>
+    );
+  }
+  const team = teams.find(other => other.teamId === viewer.teamId);
+  return (
+    <Flex align="center" gap="3" wrap="wrap" className="mb-4">
+      <Text size="3" className="text-gray-400">
+        Signed in
+        {viewer.name && (
+          <>
+            {' '}
+            as <span className="text-gray-100">{viewer.name}</span>
+          </>
+        )}
+        {team ? (
+          <>
+            , playing for <span className="text-gray-100">{team.name}</span>.
+            Open a tile on your board to submit a drop.
+          </>
+        ) : (
+          <>
+            , but you are not on a team in this bingo. Join one in the
+            bingo&apos;s Discord server.
+          </>
+        )}
+      </Text>
+      <Form method="post">
+        <input type="hidden" name="intent" value="signout" />
+        <button type="submit" className={proseLinkClass}>
+          Sign out
+        </button>
+      </Form>
+    </Flex>
+  );
+}
+
+/**
+ * Submit a drop toward one tile, from its popover: what dropped, a screenshot,
+ * an optional note. Posts to the page's action, which hands it to the events
+ * service; staff approve it in Discord as they do one sent with /bingo submit.
+ */
+function SubmitDropForm({ tile }: { tile: IBingoTile }) {
+  const fetcher = useFetcher<typeof action>();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [fileProblem, setFileProblem] = useState<string | null>(null);
+  const busy = fetcher.state !== 'idle';
+  const result = fetcher.state === 'idle' ? fetcher.data : undefined;
+  const submitted =
+    result && 'submitted' in result ? result.submitted : undefined;
+
+  // A drop that went through leaves an empty form for the next one
+  useEffect(() => {
+    if (submitted) {
+      formRef.current?.reset();
+    }
+  }, [submitted]);
+
+  return (
+    <fetcher.Form
+      ref={formRef}
+      method="post"
+      encType="multipart/form-data"
+      className="mt-1 flex flex-col gap-2 border-t border-gray-800 pt-2"
+    >
+      <input type="hidden" name="intent" value="submit" />
+      <input type="hidden" name="tile" value={tile.id} />
+      <Text size="2" className="text-osrs-orange">
+        Submit a drop
+      </Text>
+      <Input
+        name="item"
+        required
+        maxLength={100}
+        placeholder="What dropped"
+        aria-label="What dropped"
+      />
+      <input
+        type="file"
+        name="screenshot"
+        required
+        accept={SCREENSHOT_TYPES.join(',')}
+        aria-label="Screenshot of the drop"
+        className="text-sm text-gray-300"
+        // Said here rather than after a 10 MB upload
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          setFileProblem(file ? screenshotProblem(file) : null);
+        }}
+      />
+      <Input
+        name="note"
+        maxLength={500}
+        placeholder="Note for the approvers (optional)"
+        aria-label="Note for the approvers"
+      />
+      {(fileProblem ?? result?.errors?.[0]) && (
+        <Text size="2" className="text-red-400">
+          {fileProblem ?? result?.errors?.[0]}
+        </Text>
+      )}
+      {submitted && (
+        <Text size="2" className="text-green-400">
+          Submitted {submitted} for approval.
+        </Text>
+      )}
+      <Button
+        variant="primary"
+        type="submit"
+        loading={busy}
+        disabled={busy || fileProblem !== null}
+        className="w-fit"
+      >
+        {busy ? 'Sending…' : 'Submit'}
+      </Button>
+    </fetcher.Form>
+  );
 }
 
 /** Bingos open somewhere else right now: a visitor may be after one of those. */
@@ -431,6 +675,7 @@ function BingoBoards({
   bingo,
   slug,
   others,
+  viewer,
 }: {
   bingo: {
     event: IBingo['event'];
@@ -440,17 +685,20 @@ function BingoBoards({
   /** Absent on /bingo, Sanguine's own */
   slug?: string;
   others: IOtherBingo[];
+  viewer: IViewer | null;
 }) {
   const { event, board, teams } = bingo;
   const [searchParams] = useSearchParams();
   const colorByTeamId = assignTeamColors(teams, BINGO_TEAM_COLORS);
   // Before kickoff the board is on show but nobody has scored
   const isDraft = event.status === 'DRAFT';
-  // ?team= picks the board, defaulting to the leader's
+  // ?team= picks the board, defaulting to the visitor's own, else the leader's
   const selected =
     teams.find(team => team.name === searchParams.get('team')) ??
+    teams.find(team => team.teamId === viewer?.teamId) ??
     teams[0] ??
     NO_TEAM;
+  const isRunning = event.status === 'ACTIVE';
   const leaderLine = bingoLeaderLine(teams, {
     over: event.status === 'COMPLETED',
   });
@@ -509,6 +757,8 @@ function BingoBoards({
 
       {others.length > 0 && <OtherBingos others={others} />}
 
+      {isRunning && <ViewerBar viewer={viewer} teams={teams} slug={slug} />}
+
       {isDraft && <StartNotice event={event} />}
 
       {teams.length === 0 && !isDraft ? (
@@ -550,6 +800,7 @@ function BingoBoards({
                 board={board}
                 colorByTeamId={colorByTeamId}
                 preStart={isDraft}
+                canSubmit={isRunning && viewer?.teamId === selected.teamId}
               />
             </Box>
           </div>
@@ -748,6 +999,7 @@ function TeamBoard({
   board,
   colorByTeamId,
   preStart = false,
+  canSubmit = false,
 }: {
   team: ITeamView;
   teams: ITeamView[];
@@ -755,6 +1007,8 @@ function TeamBoard({
   colorByTeamId: Record<string, string>;
   /** A draft: nobody has a rank or a score yet, and a notice sits above */
   preStart?: boolean;
+  /** This is the visitor's own team in a running bingo: tiles take drops */
+  canSubmit?: boolean;
 }) {
   const color = colorByTeamId[team.teamId] ?? BINGO_TEAM_COLORS[0];
   const bingoTiers = bingoTierByTile(board.lines, team.lines);
@@ -807,6 +1061,7 @@ function TeamBoard({
                 color={color}
                 colorByTeamId={colorByTeamId}
                 bingoTier={bingoTiers.get(tile.index) ?? null}
+                canSubmit={canSubmit}
               />
             ))}
           </div>
@@ -932,6 +1187,7 @@ function TeamTile({
   color,
   colorByTeamId,
   bingoTier,
+  canSubmit,
 }: {
   tile: IBingoTile;
   team: ITeamView;
@@ -940,6 +1196,7 @@ function TeamTile({
   colorByTeamId: Record<string, string>;
   /** The tier of the best bingo line through this tile, or null */
   bingoTier: number | null;
+  canSubmit: boolean;
 }) {
   const standing = standingOn(team, tile);
   const state = bingoTileState(standing);
@@ -1122,6 +1379,7 @@ function TeamTile({
               ))}
             </Flex>
           )}
+          {canSubmit && !standing.complete && <SubmitDropForm tile={tile} />}
           {others.length > 0 && (
             <Flex
               direction="column"

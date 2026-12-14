@@ -1,6 +1,5 @@
 import {
   data,
-  Form,
   type LoaderFunctionArgs,
   type MetaFunction,
   redirect,
@@ -8,7 +7,7 @@ import {
 } from 'react-router';
 
 import { Container, Text } from '@radix-ui/themes';
-import { Button } from '~/components/button';
+import { DiscordSignIn } from '~/components/DiscordSignIn';
 import {
   consumeLoginError,
   getSessionUser,
@@ -58,11 +57,7 @@ export default function Login() {
           Discord sign-in failed: {authError}
         </Text>
       )}
-      <Form method="post" action="/auth/discord">
-        <Button variant="primary" size="md" type="submit">
-          Sign in with Discord
-        </Button>
-      </Form>
+      <DiscordSignIn />
     </Container>
   );
 }

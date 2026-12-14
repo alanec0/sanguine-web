@@ -83,9 +83,18 @@ export class EventsApiError extends Error {
   }
 }
 
+// An upload takes longer than a JSON call
+const EVENTS_API_UPLOAD_TIMEOUT_MS = 30_000;
+
 const adminRequest = async <T>(
   path: string,
-  init?: { method?: string; body?: unknown; actingUserId?: string },
+  init?: {
+    method?: string;
+    body?: unknown;
+    /** Sent as multipart instead of `body` */
+    form?: FormData;
+    actingUserId?: string;
+  },
 ): Promise<T> => {
   const method = init?.method ?? 'POST';
   const response = await trackOutbound(
@@ -103,8 +112,12 @@ const adminRequest = async <T>(
             ? { 'Content-Type': 'application/json' }
             : {}),
         },
-        body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
-        signal: AbortSignal.timeout(EVENTS_API_TIMEOUT_MS),
+        body:
+          init?.form ??
+          (init?.body !== undefined ? JSON.stringify(init.body) : undefined),
+        signal: AbortSignal.timeout(
+          init?.form ? EVENTS_API_UPLOAD_TIMEOUT_MS : EVENTS_API_TIMEOUT_MS,
+        ),
       }),
   );
   if (!response.ok) {
@@ -500,3 +513,36 @@ export const setBingoTileProgress = (
     ),
     { method: 'PUT', actingUserId, body: { progress } },
   );
+
+export interface ISubmitBingoDropInput {
+  /** A tile id, its number on the board, or its name */
+  tile: string;
+  /** What dropped */
+  item: string;
+  note?: string;
+  screenshot: File;
+}
+
+/**
+ * A participant submits a drop for approval, exactly as `/bingo submit` does in
+ * Discord: the events service finds their team, queues the drop and posts the
+ * approval request with the screenshot. `discordId` is the participant, not staff.
+ */
+export const submitBingoDrop = (
+  ref: string,
+  discordId: string,
+  { tile, item, note, screenshot }: ISubmitBingoDropInput,
+) => {
+  // The API reads the text fields that come before the file
+  const form = new FormData();
+  form.append('tile', tile);
+  form.append('item', item);
+  if (note) {
+    form.append('note', note);
+  }
+  form.append('screenshot', screenshot);
+  return adminRequest<{ submitted: boolean; team: string; tile: string }>(
+    bingoUrl(ref, '/submissions'),
+    { actingUserId: discordId, form },
+  );
+};

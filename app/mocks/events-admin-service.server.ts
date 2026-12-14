@@ -144,6 +144,11 @@ export const endBingo = async (ref: string): Promise<IAdminBingo> => {
   return bingo;
 };
 export const cancelBingo = () => ok({ cancelled: true });
+export const submitBingoDrop = (
+  _ref: string,
+  _discordId: string,
+  { tile }: { tile: string },
+) => ok({ submitted: true, team: 'Mock Team', tile: `#${tile}` });
 export const addBingoTeam = () =>
   ok({ teamId: 'mock-team', name: 'Mock Team', roleId: null });
 export const updateBingoTeam = (

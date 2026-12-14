@@ -33,6 +33,39 @@ export const publicBingoEvent = ({
   plannedStart,
 });
 
+/** The team a signed-in visitor plays for, or null: they are on no roster here. */
+export const viewerTeam = <T extends { memberDiscordIds: string[] }>(
+  standings: T[],
+  discordId: string,
+): T | null =>
+  standings.find(standing => standing.memberDiscordIds.includes(discordId)) ??
+  null;
+
+/** Screenshot types the events API takes, and the most it takes of one. */
+export const SCREENSHOT_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+];
+export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
+
+/** What is wrong with a screenshot picked for a drop, or null when it will do. */
+export const screenshotProblem = (file: {
+  size: number;
+  type: string;
+}): string | null => {
+  if (file.size === 0) {
+    return 'Attach a screenshot of the drop.';
+  }
+  if (!SCREENSHOT_TYPES.includes(file.type)) {
+    return 'The screenshot must be a PNG, JPEG, WebP or GIF image.';
+  }
+  return file.size > MAX_SCREENSHOT_BYTES
+    ? 'The screenshot is too large: 10 MB at most.'
+    : null;
+};
+
 /** How far along a team is on one tile, as the board colours it. */
 export type BingoTileState = 'untouched' | 'pending' | 'progress' | 'complete';
 

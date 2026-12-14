@@ -14,3 +14,12 @@ export const bingoPath = (slug?: string, page?: string): string =>
 
 export const adminBingoPath = (slug?: string): string =>
   ['/admin/bingo', slug].filter(Boolean).join('/');
+
+/**
+ * Where a sign-in started from a bingo page goes back to: a bingo page of ours
+ * and nothing else, whatever the form claimed.
+ */
+export const bingoReturnPath = (raw: unknown): string | null =>
+  typeof raw === 'string' && /^\/bingo(\/[a-z0-9-]{1,100})?$/.test(raw)
+    ? raw
+    : null;

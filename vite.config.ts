@@ -51,6 +51,10 @@ const mockAliases = mockMode
       ),
       mockAlias('~/services/auth.server', './app/mocks/auth.server.ts'),
       mockAlias(
+        '~/services/participant.server',
+        './app/mocks/participant.server.ts',
+      ),
+      mockAlias(
         '~/services/discord-admin-service.server',
         './app/mocks/discord-admin-service.server.ts',
       ),

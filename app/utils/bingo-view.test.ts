@@ -6,6 +6,8 @@ import {
   bingoTileState,
   latestBingoDrops,
   publicBingoEvent,
+  screenshotProblem,
+  viewerTeam,
   bingoStars,
   bingoTierFills,
   startsInLabel,
@@ -254,5 +256,43 @@ describe('publicBingoEvent', () => {
       fixedEnd: true,
       plannedStart: null,
     });
+  });
+});
+
+describe('viewerTeam', () => {
+  const standings = [
+    { name: 'Sanguine', memberDiscordIds: ['1', '2'] },
+    { name: 'Oblivion', memberDiscordIds: ['3'] },
+  ];
+
+  it('finds the team whose roster holds the visitor', () => {
+    expect(viewerTeam(standings, '3')?.name).toBe('Oblivion');
+  });
+
+  it('is null for a visitor on no roster', () => {
+    expect(viewerTeam(standings, '9')).toBeNull();
+    expect(viewerTeam([], '1')).toBeNull();
+  });
+});
+
+describe('screenshotProblem', () => {
+  it('accepts the image types the events API takes, up to 10 MB', () => {
+    expect(screenshotProblem({ size: 1, type: 'image/png' })).toBeNull();
+    expect(
+      screenshotProblem({ size: 10 * 1024 * 1024, type: 'image/jpeg' }),
+    ).toBeNull();
+  });
+
+  it('names what is wrong with anything else', () => {
+    expect(screenshotProblem({ size: 0, type: '' })).toMatch(/Attach/);
+    expect(screenshotProblem({ size: 5, type: 'image/svg+xml' })).toMatch(
+      /PNG, JPEG, WebP or GIF/,
+    );
+    expect(screenshotProblem({ size: 5, type: 'application/pdf' })).toMatch(
+      /PNG, JPEG, WebP or GIF/,
+    );
+    expect(
+      screenshotProblem({ size: 10 * 1024 * 1024 + 1, type: 'image/png' }),
+    ).toMatch(/too large/);
   });
 });

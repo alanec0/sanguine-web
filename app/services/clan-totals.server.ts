@@ -32,4 +32,5 @@ const clanTotalsFetcher = createCachedFetcher<ClanTotals>(
 );
 
 /** Clan-wide drop count, GP and points across all automated drops. */
-export const getClanTotals = (): Promise<ClanTotals> => clanTotalsFetcher('all');
+export const getClanTotals = (): Promise<ClanTotals> =>
+  clanTotalsFetcher('all');
