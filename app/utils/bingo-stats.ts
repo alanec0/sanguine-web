@@ -12,6 +12,13 @@ import { canonicalItemNames, type ItemNameIndex } from '~/utils/item-match';
  */
 
 /** One approved drop, flattened out of its team's standing. */
+/**
+ * Stand-in keys for players a page must not identify: a guest's Discord id never
+ * reaches a browser, but rows still need something to be told apart by.
+ */
+export const guestKeys = (guestIds: Iterable<string>): Map<string, string> =>
+  new Map([...guestIds].sort().map((id, i) => [id, `guest-${i + 1}`]));
+
 export interface IBingoStatsDrop {
   teamId: string;
   tileIndex: number;

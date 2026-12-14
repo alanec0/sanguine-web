@@ -3,9 +3,35 @@
 
 import type {
   BingoLineKind,
+  IBingoEvent,
   IBingoLine,
   IBingoTeamLine,
 } from '~/services/bingo-service.server';
+
+/**
+ * A bingo's event as a page may show it. Loaders read the admin payload, whose
+ * event also says which Discord server it runs in and who approves: field-picked
+ * so none of that reaches a browser.
+ */
+export const publicBingoEvent = ({
+  id,
+  slug,
+  name,
+  status,
+  startDate,
+  endDate,
+  fixedEnd,
+  plannedStart,
+}: IBingoEvent): IBingoEvent => ({
+  id,
+  slug,
+  name,
+  status,
+  startDate,
+  endDate,
+  fixedEnd,
+  plannedStart,
+});
 
 /** How far along a team is on one tile, as the board colours it. */
 export type BingoTileState = 'untouched' | 'pending' | 'progress' | 'complete';

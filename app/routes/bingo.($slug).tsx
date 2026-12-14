@@ -1,4 +1,5 @@
 import {
+  LoaderFunctionArgs,
   MetaFunction,
   Link,
   ShouldRevalidateFunction,
@@ -9,7 +10,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { Box, Flex, Popover, Table, Text } from '@radix-ui/themes';
-import { getCurrentBingo } from '~/services/bingo-service.server';
+import { getBingo, getBingos } from '~/services/bingo-service.server';
 import type {
   IBingo,
   IBingoDrop,
@@ -21,7 +22,8 @@ import {
   getAdminBingo,
   getLatestAdminBingo,
 } from '~/services/events-admin-service.server';
-import { getMemberNameMap } from '~/services/member-names.server';
+import { getBingoPeople } from '~/services/member-names.server';
+import { bingoPath, bingoRef } from '~/utils/bingo-ref';
 import { PageHeader } from '~/components/PageHeader';
 import { SectionHeading } from '~/components/SectionHeading';
 import { EmptyState } from '~/components/EmptyState';
@@ -29,7 +31,11 @@ import { HeaderFact } from '~/components/HeaderFact';
 import { LegacyBingoPage } from '~/components/LegacyBingoPage';
 import { TileArt } from '~/components/TileArt';
 import { TeamToken } from '~/components/TeamToken';
-import { headerActionClass, zebraStripeClass } from '~/utils/styles';
+import {
+  headerActionClass,
+  proseLinkClass,
+  zebraStripeClass,
+} from '~/utils/styles';
 import { assignTeamColors, BINGO_TEAM_COLORS } from '~/utils/tile-race-teams';
 import { getTileImageUrl } from '~/utils/tile-race-images';
 import {
@@ -38,6 +44,7 @@ import {
   bingoTierByTile,
   bingoTileState,
   latestBingoDrops,
+  publicBingoEvent,
   bingoStars,
   bingoTierFills,
   startsInLabel,
@@ -47,9 +54,9 @@ import dayjs, { useHydrated, useLocalDayjs } from '~/utils/dayjs';
 import { pageMeta } from '~/utils/seo';
 import { BINGO_COMPETITION_ID } from '~/utils/events-config';
 
-export const meta: MetaFunction = ({ location }) =>
+export const meta: MetaFunction<typeof loader> = ({ location, data }) =>
   pageMeta({
-    title: 'Bingo',
+    title: data?.slug && data.bingo ? data.bingo.event.name : 'Bingo',
     description: 'Team boards and standings for the Sanguine clan bingo.',
     pathname: location.pathname,
   });
@@ -75,35 +82,54 @@ const toDropView = (
   submittedBy,
 });
 
-export async function loader() {
+const isOpen = (event: IBingo['event']) =>
+  event.status === 'DRAFT' || event.status === 'ACTIVE';
+
+export async function loader({ params }: LoaderFunctionArgs) {
+  // /bingo is Sanguine's own bingo; /bingo/<slug> is any bingo by name: another
+  // clan event running in its own server, or one from the archive
+  const { slug } = params;
+  const ref = bingoRef(slug);
   // The admin read has rosters and drop submitters; they are resolved to names
   // here so Discord ids never reach the browser. The public read decides what
-  // shows once the bingo has ended.
-  const openBingo = await getAdminBingo().catch(() => null);
+  // shows: by slug the admin one also serves a cancelled bingo, which has no page.
+  const [named, bingos] = await Promise.all([
+    getAdminBingo(ref).catch(() => null),
+    getBingos().catch(() => []),
+  ]);
+  const openBingo = named && isOpen(named.event) ? named : null;
   // "The events service has no bingo" and "the events service did not answer" are
   // different pages: the first is the old page, the second asks the visitor to wait.
   let unavailable = false;
   const bingo: IBingo | null =
     openBingo ??
-    (await getCurrentBingo().catch(() => {
+    (await getBingo(ref).catch(() => {
       unavailable = true;
       return null;
     }));
+  if (!bingo && slug && !unavailable) {
+    throw new Response(`No bingo at "${slug}"`, { status: 404 });
+  }
+  // Bingos running somewhere else right now, for the visitor who wanted that one
+  const others = bingos
+    .filter(event => isOpen(event) && event.id !== bingo?.event.id)
+    .map(event => ({ slug: event.slug, name: event.name }));
   // A draft is served too: the page shows its board under a "starts at" notice
   if (!bingo) {
-    return { bingo: null, unavailable };
+    return { bingo: null, unavailable, others, slug };
   }
   // An ended bingo is no longer the open one, but its final standings still say
-  // who got each drop: the latest admin read carries that for the same event.
+  // who got each drop. By slug the admin read already has them; Sanguine's own
+  // comes from the latest admin read, when that is the same event.
   const adminBingo =
     openBingo ??
-    (await getLatestAdminBingo()
+    (await (slug ? Promise.resolve(named) : getLatestAdminBingo())
       .then(latest => (latest?.event.id === bingo.event.id ? latest : null))
       .catch(() => null));
   const adminStandingByTeamId = new Map(
     (adminBingo?.standings ?? []).map(standing => [standing.teamId, standing]),
   );
-  const nameByDiscordId = await getMemberNameMap([
+  const { nameByDiscordId, guestIds } = await getBingoPeople(adminBingo, [
     ...new Set(
       [...adminStandingByTeamId.values()].flatMap(standing => [
         ...standing.memberDiscordIds,
@@ -114,8 +140,10 @@ export async function loader() {
 
   return {
     unavailable: false,
+    others,
+    slug,
     bingo: {
-      event: bingo.event,
+      event: publicBingoEvent(bingo.event),
       board: {
         size: bingo.board.size,
         tierCount: bingo.board.tierCount,
@@ -137,9 +165,10 @@ export async function loader() {
           pendingSubmissions: standing.pendingSubmissions,
           tiles: standing.tiles,
           lines: standing.lines,
-          memberNames: (admin?.memberDiscordIds ?? []).map(
-            id => nameByDiscordId[id] ?? 'Unknown',
-          ),
+          roster: (admin?.memberDiscordIds ?? []).map(id => ({
+            name: nameByDiscordId[id] ?? 'Unknown',
+            guest: guestIds.has(id),
+          })),
           // Only the admin payload says who submitted a drop
           drops: admin
             ? admin.approvedDrops.map(drop =>
@@ -166,6 +195,12 @@ export const shouldRevalidate: ShouldRevalidateFunction = ({
     ? false
     : defaultShouldRevalidate;
 
+interface IRosterName {
+  name: string;
+  /** From another clan: gray, where a clan member is red */
+  guest: boolean;
+}
+
 interface ITeamView
   extends Pick<
     IBingoStanding,
@@ -180,7 +215,7 @@ interface ITeamView
     | 'tiles'
     | 'lines'
   > {
-  memberNames: string[];
+  roster: IRosterName[];
   drops: IDropView[];
 }
 
@@ -215,12 +250,47 @@ const gridStyle = (size: number) => ({
 });
 
 export default function BingoRoute() {
-  const { bingo, unavailable } = useLoaderData<typeof loader>();
+  const { bingo, unavailable, others, slug } = useLoaderData<typeof loader>();
   if (bingo) {
-    return <BingoBoards bingo={bingo} />;
+    return <BingoBoards bingo={bingo} slug={slug} others={others} />;
   }
-  // No bingo in the events service: the old page (external tool + its rules)
-  return unavailable ? <BingoUnavailable /> : <LegacyBingoPage />;
+  if (unavailable) {
+    return <BingoUnavailable />;
+  }
+  // No bingo of Sanguine's in the events service: the old page (external tool +
+  // its rules), under any bingo that is running elsewhere
+  return (
+    <>
+      {others.length > 0 && (
+        <Box className="mx-auto w-full max-w-[1500px] px-4 pt-3 sm:px-6">
+          <OtherBingos others={others} />
+        </Box>
+      )}
+      <LegacyBingoPage />
+    </>
+  );
+}
+
+interface IOtherBingo {
+  slug: string;
+  name: string;
+}
+
+/** Bingos open somewhere else right now: a visitor may be after one of those. */
+function OtherBingos({ others }: { others: IOtherBingo[] }) {
+  return (
+    <Text as="p" size="3" className="mb-4 text-gray-400">
+      Also running:{' '}
+      {others.map((other, i) => (
+        <span key={other.slug}>
+          {i > 0 && ', '}
+          <Link to={bingoPath(other.slug)} className={proseLinkClass}>
+            {other.name}
+          </Link>
+        </span>
+      ))}
+    </Text>
+  );
 }
 
 /** How often the "unavailable" page asks again on its own */
@@ -353,18 +423,23 @@ const NO_TEAM: ITeamView = {
   pendingSubmissions: 0,
   tiles: [],
   lines: [],
-  memberNames: [],
+  roster: [],
   drops: [],
 };
 
 function BingoBoards({
   bingo,
+  slug,
+  others,
 }: {
   bingo: {
     event: IBingo['event'];
     board: IBoardView;
     teams: ITeamView[];
   };
+  /** Absent on /bingo, Sanguine's own */
+  slug?: string;
+  others: IOtherBingo[];
 }) {
   const { event, board, teams } = bingo;
   const [searchParams] = useSearchParams();
@@ -380,6 +455,8 @@ function BingoBoards({
     over: event.status === 'COMPLETED',
   });
   const latestDrops = latestBingoDrops(teams, 30);
+  // The competition in events-config runs beside Sanguine's own bingo only
+  const competitionId = slug ? null : BINGO_COMPETITION_ID;
 
   return (
     // Same width as the tile race page
@@ -392,16 +469,16 @@ function BingoBoards({
           // and it links on to the competition. A draft has nothing to tally
           // yet, so it still points straight at the competition.
           isDraft ? (
-            BINGO_COMPETITION_ID !== null && (
+            competitionId !== null && (
               <Link
-                to={`/events/${BINGO_COMPETITION_ID}`}
+                to={`/events/${competitionId}`}
                 className={headerActionClass}
               >
                 Competition standings →
               </Link>
             )
           ) : (
-            <Link to="/bingo/stats" className={headerActionClass}>
+            <Link to={bingoPath(slug, 'stats')} className={headerActionClass}>
               Stats →
             </Link>
           )
@@ -429,6 +506,8 @@ function BingoBoards({
           {leaderLine && <span className="text-gray-100">{leaderLine}</span>}
         </span>
       </PageHeader>
+
+      {others.length > 0 && <OtherBingos others={others} />}
 
       {isDraft && <StartNotice event={event} />}
 
@@ -645,12 +724,17 @@ function TeamCard({
             {team.pendingSubmissions} pending
           </Text>
         )}
-        {team.memberNames.length > 0 && (
+        {team.roster.length > 0 && (
           <Text
             size="1"
             className={`text-sanguine-bright ${preStart ? 'line-clamp-4' : 'line-clamp-2'}`}
           >
-            {team.memberNames.join(', ')}
+            {team.roster.map(({ name, guest }, i) => (
+              <span key={i} className={guest ? 'text-gray-400' : undefined}>
+                {i > 0 && ', '}
+                {name}
+              </span>
+            ))}
           </Text>
         )}
       </Flex>

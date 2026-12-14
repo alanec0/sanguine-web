@@ -3,10 +3,13 @@ import {
   LoaderFunctionArgs,
   MetaFunction,
   Form,
+  Link,
   useActionData,
   useFetcher,
   useLoaderData,
+  useNavigate,
   data,
+  redirect,
 } from 'react-router';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -22,6 +25,7 @@ import {
   endBingo,
   EventsApiError,
   getAdminBingo,
+  getAdminBingos,
   IAdminBingo,
   removeBingoTeam,
   setBingoTileProgress,
@@ -31,11 +35,15 @@ import {
   updateBingoTeam,
 } from '~/services/events-admin-service.server';
 import {
+  getBotGuilds,
   getGuildRoles,
   getGuildTextChannels,
+  HOME_GUILD_ID,
+  IBotGuild,
   IGuildRole,
   IGuildTextChannel,
 } from '~/services/discord-admin-service.server';
+import { adminBingoPath, bingoPath, bingoRef } from '~/utils/bingo-ref';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
   parseMemberIds,
@@ -77,6 +85,7 @@ import {
   EndDateTimeField,
   EventSettingsForm,
   fieldClass,
+  RoleSelect,
   TeamEditFields,
   usePendingIntent,
 } from '~/components/EventAdminForms';
@@ -89,16 +98,51 @@ export const meta: MetaFunction = () => [{ title: 'Bingo | Events Admin' }];
 
 export const shouldRevalidate = revalidateAfterFailedActions;
 
-export async function loader({ request }: LoaderFunctionArgs) {
+const isOpen = (status: IAdminBingo['event']['status']) =>
+  status === 'DRAFT' || status === 'ACTIVE';
+
+/**
+ * /admin/bingo/<slug> manages that bingo. /admin/bingo is one server's bingo
+ * desk: its open bingo, or the form to create one. The server is Sanguine's own
+ * unless ?guild= names another the bot is in (where a multi-clan bingo runs).
+ */
+export async function loader({ request, params }: LoaderFunctionArgs) {
   await requireStaff(request);
+  const { slug } = params;
   try {
+    const guilds = await getBotGuilds().catch(() => [] as IBotGuild[]);
+    const asked = new URL(request.url).searchParams.get('guild');
+    const guildId =
+      guilds.find(guild => guild.id === asked)?.id ?? HOME_GUILD_ID;
+
+    const named = slug ? await getAdminBingo(slug) : null;
+    if (slug && !named) {
+      throw new Response(`No bingo at "${slug}"`, { status: 404 });
+    }
+    // An ended or cancelled bingo has nothing left to manage
+    if (named && !isOpen(named.event.status)) {
+      throw redirect('/admin');
+    }
+    // Another server's open bingo lives at its own address
+    const elsewhere =
+      !slug && guildId !== HOME_GUILD_ID
+        ? (await getAdminBingos()).find(
+            event => event.guildId === guildId && isOpen(event.status),
+          )
+        : undefined;
+    if (elsewhere) {
+      throw redirect(adminBingoPath(elsewhere.slug));
+    }
+    const bingo =
+      named ?? (guildId === HOME_GUILD_ID ? await getAdminBingo() : null);
+
     // Same degradation as the tile race screen: a Discord API hiccup leaves raw
     // ids instead of failing the page, and no roster just means the member
     // typeahead only takes raw ids.
-    const [bingo, channels, roles, members] = await Promise.all([
-      getAdminBingo(),
-      getGuildTextChannels().catch(() => [] as IGuildTextChannel[]),
-      getGuildRoles().catch(() => [] as IGuildRole[]),
+    const server = bingo?.event.guildId ?? guildId;
+    const [channels, roles, members] = await Promise.all([
+      getGuildTextChannels(server).catch(() => [] as IGuildTextChannel[]),
+      getGuildRoles(server).catch(() => [] as IGuildRole[]),
       getRoster().catch(() => [] as IPickerMember[]),
     ]);
     return {
@@ -106,9 +150,18 @@ export async function loader({ request }: LoaderFunctionArgs) {
       channels,
       roles,
       members,
+      guilds,
+      guildId: server,
+      // Sanguine's own bingo is the one at /bingo while it is open
+      publicPath: bingoPath(
+        bingo && server !== HOME_GUILD_ID ? bingo.event.slug : undefined,
+      ),
       apiError: null as string | null,
     };
   } catch (e) {
+    if (e instanceof Response) {
+      throw e;
+    }
     const message =
       e instanceof EventsApiError ? e.message : 'Events API is unreachable';
     return {
@@ -116,6 +169,9 @@ export async function loader({ request }: LoaderFunctionArgs) {
       channels: [] as IGuildTextChannel[],
       roles: [] as IGuildRole[],
       members: [] as IPickerMember[],
+      guilds: [] as IBotGuild[],
+      guildId: HOME_GUILD_ID,
+      publicPath: bingoPath(),
       apiError: message,
     };
   }
@@ -141,17 +197,23 @@ const parseBoardInput = (formData: FormData): IBingoBoardInput | null => {
 
 const MALFORMED_BOARD = ['The board payload was malformed.'];
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function action({ request, params }: ActionFunctionArgs) {
   const user = await requireStaff(request);
   const formData = await request.formData();
   const intent = String(formData.get('intent'));
   const teamName = String(formData.get('team') ?? '').trim();
+  // Which bingo every intent but `create` acts on
+  const ref = bingoRef(params.slug);
+  // Where teams are Discord roles the form has no members to send; the events
+  // API is what decides whether this bingo allows that
+  const fromRoles = formData.get('fromRoles') === '1';
 
   // Attempts are audited, not just successes — a rejected override is still an
   // action someone took. The events API logs its own side under the same actor.
   audit('admin.action', {
     area: 'bingo',
     intent,
+    ...(params.slug ? { bingo: params.slug } : {}),
     ...(teamName ? { team: teamName } : {}),
     discordId: user.discordId,
     username: user.username,
@@ -174,7 +236,9 @@ export async function action({ request }: ActionFunctionArgs) {
             { status: 400 },
           );
         }
-        await createBingo(
+        const guildId = parseRoleId(formData.get('guildId')) ?? HOME_GUILD_ID;
+        const approverRoleId = parseRoleId(formData.get('approverRoleId'));
+        const created = await createBingo(
           {
             name: String(formData.get('name') ?? '').trim(),
             board,
@@ -185,10 +249,16 @@ export async function action({ request }: ActionFunctionArgs) {
               formData.get('announcementsChannelId') ?? '',
             ),
             endDate,
+            guildId,
+            ...(approverRoleId ? { approverRoleId } : {}),
+            rosterFromRoles: formData.get('rosterFromRoles') === '1',
           },
           user.discordId,
         );
-        return { intent, errors: null };
+        // Sanguine's own bingo is managed right here; any other at its address
+        return guildId === HOME_GUILD_ID
+          ? { intent, errors: null }
+          : redirect(adminBingoPath(created.slug));
       }
       case 'updateboard': {
         const board = parseBoardInput(formData);
@@ -196,39 +266,48 @@ export async function action({ request }: ActionFunctionArgs) {
           return data({ intent, errors: MALFORMED_BOARD }, { status: 400 });
         }
         await updateBingoBoard(
+          ref,
           { board, version: Number(formData.get('version') ?? 0) },
           user.discordId,
         );
         return { intent, errors: null };
       }
       case 'addteam': {
-        const ids = parseMemberIds(String(formData.get('members') ?? ''));
-        if (!ids?.length) {
+        const ids = fromRoles
+          ? []
+          : parseMemberIds(String(formData.get('members') ?? ''));
+        if (!fromRoles && !ids?.length) {
           return data(
             { intent, errors: ['Pick at least one member.'] },
             { status: 400 },
           );
         }
-        // Bingo teams always have a role: announcements tag it
+        // Bingo teams always have a role: announcements tag it. Where teams
+        // are roles, leaving it out asks the events service to make one.
         const roleId = parseRoleId(formData.get('teamRole'));
-        if (!roleId) {
+        if (!fromRoles && !roleId) {
           return data(
             { intent, errors: ['Pick a team role.'] },
             { status: 400 },
           );
         }
         await addBingoTeam(
-          String(formData.get('name') ?? '').trim(),
-          ids,
+          ref,
+          {
+            name: String(formData.get('name') ?? '').trim(),
+            memberDiscordIds: ids ?? [],
+            ...(roleId ? { roleId } : {}),
+          },
           user.discordId,
-          roleId,
         );
         return { intent, errors: null };
       }
       case 'editteam': {
-        const ids = parseMemberIds(String(formData.get('members') ?? ''));
+        const ids = fromRoles
+          ? undefined
+          : parseMemberIds(String(formData.get('members') ?? ''));
         const newName = String(formData.get('name') ?? '').trim();
-        if (!ids?.length) {
+        if (!fromRoles && !ids?.length) {
           return data(
             { intent, errors: ['Pick at least one member.'] },
             { status: 400 },
@@ -248,14 +327,15 @@ export async function action({ request }: ActionFunctionArgs) {
           );
         }
         await updateBingoTeam(
+          ref,
           teamName,
-          { name: newName, memberDiscordIds: ids, roleId },
+          { name: newName, ...(ids ? { memberDiscordIds: ids } : {}), roleId },
           user.discordId,
         );
         return { intent, errors: null };
       }
       case 'removeteam':
-        await removeBingoTeam(teamName, user.discordId);
+        await removeBingoTeam(ref, teamName, user.discordId);
         return { intent, errors: null };
       case 'updatesettings': {
         // The end is posted only when its field was changed
@@ -297,12 +377,12 @@ export async function action({ request }: ActionFunctionArgs) {
           ...(announcementsChannelId ? { announcementsChannelId } : {}),
         };
         if (Object.keys(settings).length > 0) {
-          await updateBingoSettings(settings, user.discordId);
+          await updateBingoSettings(ref, settings, user.discordId);
         }
         return { intent, errors: null };
       }
       case 'start':
-        await startBingo(user.discordId);
+        await startBingo(ref, user.discordId);
         return { intent, errors: null };
       case 'setprogress': {
         const tileId = String(formData.get('tileId') ?? '');
@@ -316,14 +396,20 @@ export async function action({ request }: ActionFunctionArgs) {
             { status: 400 },
           );
         }
-        await setBingoTileProgress(teamName, tileId, progress, user.discordId);
+        await setBingoTileProgress(
+          ref,
+          teamName,
+          tileId,
+          progress,
+          user.discordId,
+        );
         return { intent, errors: null };
       }
       case 'end':
-        await endBingo(user.discordId);
+        await endBingo(ref, user.discordId);
         return { intent, errors: null };
       case 'cancel':
-        await cancelBingo(user.discordId);
+        await cancelBingo(ref, user.discordId);
         return { intent, errors: null };
       default:
         return data({ intent, errors: ['Unknown action'] }, { status: 400 });
@@ -334,8 +420,16 @@ export async function action({ request }: ActionFunctionArgs) {
 }
 
 export default function AdminBingo() {
-  const { bingo, channels, roles, members, apiError } =
-    useLoaderData<typeof loader>();
+  const {
+    bingo,
+    channels,
+    roles,
+    members,
+    guilds,
+    guildId,
+    publicPath,
+    apiError,
+  } = useLoaderData<typeof loader>();
 
   if (apiError) {
     return (
@@ -354,9 +448,18 @@ export default function AdminBingo() {
       channels={channels}
       roles={roles}
       members={members}
+      serverName={guilds.find(guild => guild.id === guildId)?.name ?? null}
+      publicPath={publicPath}
     />
   ) : (
-    <CreateBingoForm channels={channels} />
+    // Keyed by server: its channels and roles are another server's entirely
+    <CreateBingoForm
+      key={guildId}
+      channels={channels}
+      roles={roles}
+      guilds={guilds}
+      guildId={guildId}
+    />
   );
 }
 
@@ -461,9 +564,55 @@ function BoardSummary({
   );
 }
 
-function CreateBingoForm({ channels }: { channels: IGuildTextChannel[] }) {
+/**
+ * Which server the bingo runs in. Sanguine's own by default; another one the
+ * bot was invited to is where a multi-clan bingo lives. Changing it reloads the
+ * form, since the channels and roles below belong to the server.
+ */
+function ServerSelect({
+  guilds,
+  guildId,
+}: {
+  guilds: IBotGuild[];
+  guildId: string;
+}) {
+  const navigate = useNavigate();
+  return (
+    <div className={fieldClass}>
+      <Label className="text-lg" htmlFor="server">
+        Discord server
+      </Label>
+      <Select.Root
+        value={guildId}
+        onValueChange={id => navigate(`?guild=${id}`, { replace: true })}
+      >
+        <Select.Trigger id="server" className="min-w-56" />
+        <Select.Content>
+          {guilds.map(guild => (
+            <Select.Item key={guild.id} value={guild.id}>
+              {guild.name}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select.Root>
+    </div>
+  );
+}
+
+function CreateBingoForm({
+  channels,
+  roles,
+  guilds,
+  guildId,
+}: {
+  channels: IGuildTextChannel[];
+  roles: IGuildRole[];
+  guilds: IBotGuild[];
+  guildId: string;
+}) {
   const actionData = useActionData<typeof action>();
   const submitting = usePendingIntent() === 'create';
+  const serverName = guilds.find(guild => guild.id === guildId)?.name;
   const draft = useBoardDraft(
     {
       size: BINGO_DEFAULT_SIZE,
@@ -475,9 +624,13 @@ function CreateBingoForm({ channels }: { channels: IGuildTextChannel[] }) {
 
   return (
     <Box>
-      <SectionHeading title="New bingo" summary="no bingo is currently open" />
+      <SectionHeading
+        title="New bingo"
+        summary={`no bingo is open in ${serverName ?? 'this server'}`}
+      />
       <Form method="post" className="mt-4 flex flex-col gap-4">
         <input type="hidden" name="intent" value="create" />
+        <input type="hidden" name="guildId" value={guildId} />
         <input type="hidden" name="board" value={JSON.stringify(draft.board)} />
         <div className={fieldClass}>
           <Label className="text-lg" htmlFor="name">
@@ -497,8 +650,33 @@ function CreateBingoForm({ channels }: { channels: IGuildTextChannel[] }) {
           <EndDateTimeField id="endDate" required />
         </Flex>
         <Flex gap="4" wrap="wrap">
+          {guilds.length > 1 && (
+            <ServerSelect guilds={guilds} guildId={guildId} />
+          )}
           <ChannelFields channels={channels} />
         </Flex>
+        <Flex gap="4" wrap="wrap" align="end">
+          <div className={fieldClass}>
+            <Label className="text-lg" htmlFor="approverRoleId">
+              Approver role
+            </Label>
+            <RoleSelect
+              id="approverRoleId"
+              name="approverRoleId"
+              roles={roles}
+              noneLabel="Staff only"
+            />
+          </div>
+          <label className="flex items-center gap-2 pb-1 text-lg text-gray-300">
+            <input type="checkbox" name="rosterFromRoles" value="1" />
+            Teams are Discord roles
+          </label>
+        </Flex>
+        <Text size="3" className="text-gray-500">
+          For a bingo between clans: each team is a role in the server, players
+          join from a panel the bot posts, and the approver role lets people
+          from every clan approve drops.
+        </Text>
         <BingoLineBonusFields
           tierCount={draft.tierCount}
           lineBonuses={draft.board.lineBonuses}
@@ -542,11 +720,16 @@ function BingoDashboard({
   channels,
   roles,
   members,
+  serverName,
+  publicPath,
 }: {
   bingo: IAdminBingo;
   channels: IGuildTextChannel[];
   roles: IGuildRole[];
   members: IPickerMember[];
+  /** The Discord server it runs in, when the bot could say */
+  serverName: string | null;
+  publicPath: string;
 }) {
   const actionData = useActionData<typeof action>();
   const pendingIntent = usePendingIntent();
@@ -554,6 +737,7 @@ function BingoDashboard({
   const { event, board, standings } = bingo;
   const channelName = (id: string) =>
     `#${channels.find(channel => channel.id === id)?.name ?? id}`;
+  const approverRole = roles.find(role => role.id === event.approverRoleId);
   const plannedDays = Math.max(
     1,
     Math.round(dayjs(event.endDate).diff(dayjs(event.startDate), 'day', true)),
@@ -634,6 +818,28 @@ function BingoDashboard({
               once started.
             </>
           )}
+        </Text>
+        <Text as="p" size="4" className="mt-1 text-gray-400">
+          {serverName && (
+            <>
+              Runs in <span className="text-gray-100">{serverName}</span>.{' '}
+            </>
+          )}
+          {event.rosterFromRoles && <>Teams are Discord roles. </>}
+          {event.approverRoleId && (
+            <>
+              <span className="text-gray-100">
+                @{approverRole?.name ?? event.approverRoleId}
+              </span>{' '}
+              can approve drops, besides staff.{' '}
+            </>
+          )}
+          <Link
+            to={publicPath}
+            className="text-sanguine-bright hover:text-white"
+          >
+            Public page →
+          </Link>
         </Text>
         <EventSettingsForm
           endDate={hasRealEnd ? event.endDate : undefined}
@@ -735,6 +941,7 @@ function BingoDashboard({
                   running={event.status === 'ACTIVE'}
                   roles={roles}
                   members={members}
+                  fromRoles={event.rosterFromRoles}
                 />
               ))}
             </Table.Body>
@@ -744,6 +951,7 @@ function BingoDashboard({
           roles={roles}
           members={members}
           roleRequired
+          fromRoles={event.rosterFromRoles}
           errors={actionData?.intent === 'addteam' ? actionData.errors : null}
         />
       </Box>
@@ -767,12 +975,15 @@ function TeamRow({
   running,
   roles,
   members,
+  fromRoles,
 }: {
   standing: IAdminBingo['standings'][number];
   board: IAdminBingo['board'];
   running: boolean;
   roles: IGuildRole[];
   members: IPickerMember[];
+  /** The roster follows the team's Discord role */
+  fromRoles: boolean;
 }) {
   const fetcher = useFetcher<typeof action>();
   const busy = fetcher.state !== 'idle';
@@ -787,9 +998,14 @@ function TeamRow({
     () => new Map(members.map(m => [m.discordId, m.nickname])),
     [members],
   );
-  const rosterNames = standing.memberDiscordIds
-    .map(id => nicknameById.get(id) ?? id)
-    .join(', ');
+  // Where teams are roles, the name each player joined with comes first: most
+  // of them are from other clans and not in the roster at all
+  const roster = standing.memberDiscordIds.map(id => ({
+    id,
+    name: standing.memberNames?.[id] ?? nicknameById.get(id) ?? id,
+    // Red is for the clan's own; a player from another clan reads gray
+    guest: fromRoles && !nicknameById.has(id),
+  }));
 
   // Close the editor once its save lands cleanly
   useEffect(() => {
@@ -815,9 +1031,14 @@ function TeamRow({
                 standing.roleId}
             </Text>
           )}
-          {rosterNames && (
+          {roster.length > 0 && (
             <Text as="p" size="3" className="text-sanguine-bright">
-              {rosterNames}
+              {roster.map(({ id, name, guest }, i) => (
+                <span key={id} className={guest ? 'text-gray-400' : undefined}>
+                  {i > 0 && ', '}
+                  {name}
+                </span>
+              ))}
             </Text>
           )}
         </Table.Cell>
@@ -911,6 +1132,7 @@ function TeamRow({
                 roles={roles}
                 members={members}
                 roleRequired
+                fromRoles={fromRoles}
               />
               <Button
                 variant="primary"

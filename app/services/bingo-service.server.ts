@@ -1,8 +1,9 @@
 import * as process from 'process';
 import { trackOutbound } from '~/utils/outbound.server';
+import { HOME_BINGO_REF } from '~/utils/bingo-ref';
 
 /**
- * Client for the sanguine-events public bingo endpoint (no auth). This module
+ * Client for the sanguine-events public bingo endpoints (no auth). This module
  * owns only the I/O (and is swapped for app/mocks/bingo-service.server.ts under
  * MOCK_MODE); the shapes mirror the API's public bingo serializer.
  */
@@ -102,18 +103,23 @@ export interface IBingoStanding {
   approvedDrops: IBingoDrop[];
 }
 
+/** A bingo without its board or standings: the `event` of a bingo, and one entry of the list. */
+export interface IBingoEvent {
+  id: string;
+  /** The bingo's address: /bingo/<slug> here, /bingos/<slug> on the API */
+  slug: string;
+  name: string;
+  status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+  startDate: string;
+  endDate: string;
+  /** The end is an exact date and time staff chose, not start + days */
+  fixedEnd?: boolean;
+  /** When staff expect to start a draft; null or absent when not set */
+  plannedStart?: string | null;
+}
+
 export interface IBingo {
-  event: {
-    id: string;
-    name: string;
-    status: 'DRAFT' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
-    startDate: string;
-    endDate: string;
-    /** The end is an exact date and time staff chose, not start + days */
-    fixedEnd?: boolean;
-    /** When staff expect to start a draft; null or absent when not set */
-    plannedStart?: string | null;
-  };
+  event: IBingoEvent;
   board: {
     /** The grid is size x size */
     size: number;
@@ -129,18 +135,14 @@ export interface IBingo {
   standings: IBingoStanding[];
 }
 
-/**
- * The open bingo, or the most recently completed one for a couple of weeks
- * after it ends. Null when there is neither.
- */
-export const getCurrentBingo = async (): Promise<IBingo | null> => {
-  const response = await trackOutbound(
-    'events-api',
-    'GET /bingos/current',
-    () =>
-      fetch(`${EVENTS_API_URL}/bingos/current`, {
-        signal: AbortSignal.timeout(EVENTS_API_TIMEOUT_MS),
-      }),
+const publicRead = async <T>(
+  path: string,
+  label: string,
+): Promise<T | null> => {
+  const response = await trackOutbound('events-api', `GET ${label}`, () =>
+    fetch(`${EVENTS_API_URL}${path}`, {
+      signal: AbortSignal.timeout(EVENTS_API_TIMEOUT_MS),
+    }),
   );
   if (response.status === 404) {
     return null;
@@ -148,5 +150,22 @@ export const getCurrentBingo = async (): Promise<IBingo | null> => {
   if (!response.ok) {
     throw new Error(`Events API returned ${response.status}`);
   }
-  return (await response.json()) as IBingo;
+  return (await response.json()) as T;
 };
+
+/**
+ * A bingo by slug, for as long as it exists (cancelled ones are gone). With no
+ * slug: Sanguine's open bingo, or its most recently completed one for a couple
+ * of weeks after it ends. Null when there is none.
+ */
+export const getBingo = (
+  ref: string = HOME_BINGO_REF,
+): Promise<IBingo | null> =>
+  publicRead<IBingo>(
+    `/bingos/${encodeURIComponent(ref)}`,
+    ref === HOME_BINGO_REF ? '/bingos/current' : '/bingos/:ref',
+  );
+
+/** Every bingo that was not cancelled, newest first, in whichever server it ran. */
+export const getBingos = async (): Promise<IBingoEvent[]> =>
+  (await publicRead<IBingoEvent[]>('/bingos', '/bingos')) ?? [];

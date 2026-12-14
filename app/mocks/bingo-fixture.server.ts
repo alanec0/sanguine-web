@@ -4,6 +4,10 @@ import type {
 } from '../services/events-admin-service.server';
 import type { IBingoLine, IBingoTile } from '../services/bingo-service.server';
 import { MOCK_USERS } from '~/mocks/fixtures.server';
+import {
+  HOME_GUILD_ID,
+  MOCK_EVENT_GUILD_ID,
+} from '~/mocks/discord-admin-service.server';
 
 // MOCK_MODE bingo: a 5x5 with a mix of all-or-nothing and tiered tiles, and
 // three teams at different stages. Scores are derived the same way the events
@@ -215,6 +219,7 @@ const standing = (
   progressByIndex: Record<number, number>,
   pendingByIndex: Record<number, number> = {},
   roleId: string | null = null,
+  memberNames: Record<string, string> = {},
 ): Omit<IAdminBingoStanding, 'rank'> => {
   const tileStandings = tiles.map(tile => {
     const progress = progressByIndex[tile.index] ?? 0;
@@ -252,6 +257,7 @@ const standing = (
     teamId,
     name,
     memberDiscordIds,
+    memberNames,
     roleId,
     points: tilePoints + linePoints,
     tilePoints,
@@ -288,7 +294,18 @@ const standing = (
   };
 };
 
-const standings: IAdminBingoStanding[] = [
+type UnrankedStanding = Omit<IAdminBingoStanding, 'rank'>;
+
+// Level teams share a rank, as the API serves it
+const ranked = (teams: UnrankedStanding[]): IAdminBingoStanding[] =>
+  [...teams]
+    .sort((a, b) => b.points - a.points)
+    .map((team, _, sorted) => ({
+      ...team,
+      rank: sorted.findIndex(other => other.points === team.points) + 1,
+    }));
+
+const standings: IAdminBingoStanding[] = ranked([
   // Top row done at tier 1 or better (a bingo), plus the centre pet
   standing(
     'b1n9team000000000000001',
@@ -314,18 +331,16 @@ const standings: IAdminBingoStanding[] = [
     {},
     '300000000000000003',
   ),
-]
-  .sort((a, b) => b.points - a.points)
-  // Level teams share a rank, as the API serves it
-  .map((team, _, sorted) => ({
-    ...team,
-    rank: sorted.findIndex(other => other.points === team.points) + 1,
-  }));
+]);
 
 export const mockAdminBingo: IAdminBingo = {
   event: {
     id: 'b1n9event00000000000001',
+    slug: 'sanguine-winter-bingo',
     name: 'Sanguine Winter Bingo',
+    guildId: HOME_GUILD_ID,
+    approverRoleId: null,
+    rosterFromRoles: false,
     status: 'ACTIVE',
     startDate: '2026-08-10T00:00:00.000Z',
     endDate: '2026-08-24T00:00:00.000Z',
@@ -386,4 +401,70 @@ export const mockDraftAdminBingo: IAdminBingo = {
     ),
     rank: i + 1,
   })),
+};
+
+// Players from another clan: unknown to the clan's records, so the name each
+// typed on the join panel is all there is to show
+const guests = (prefix: string, names: string[]): Record<string, string> =>
+  Object.fromEntries(names.map((name, i) => [`${prefix}${i + 1}`, name]));
+
+const OBLIVION = guests('91000000000000000', [
+  'Zezima Jr',
+  'B0aty Fan',
+  'Void',
+]);
+const VALHALLA = guests('92000000000000000', ['Odin', 'Thor 99']);
+
+/**
+ * MOCK_MULTI_CLAN_BINGO=1: a second bingo, at /bingo/clan-clash, running in
+ * another server alongside Sanguine's own. Each team is a clan and a Discord
+ * role; the Sanguine team are clan members, the others are guests.
+ */
+export const mockMultiClanAdminBingo: IAdminBingo = {
+  ...mockAdminBingo,
+  event: {
+    ...mockAdminBingo.event,
+    id: 'b1n9event00000000000002',
+    slug: 'clan-clash',
+    name: 'Clan Clash',
+    guildId: MOCK_EVENT_GUILD_ID,
+    approverRoleId: '310000000000000001',
+    rosterFromRoles: true,
+  },
+  standings: ranked([
+    standing(
+      'b1n9team000000000000011',
+      'Sanguine',
+      roster(0, 3),
+      { 0: 2, 6: 1, 12: 1, 18: 2 },
+      { 3: 1 },
+      '310000000000000002',
+      Object.fromEntries(
+        MOCK_USERS.slice(0, 3).map(u => [u.discordId, u.nickname]),
+      ),
+    ),
+    standing(
+      'b1n9team000000000000012',
+      'Oblivion',
+      Object.keys(OBLIVION),
+      { 1: 1, 2: 3, 7: 1, 24: 1 },
+      {},
+      '310000000000000003',
+      OBLIVION,
+    ),
+    // A team whose role the events service made; nobody has scored yet
+    standing(
+      'b1n9team000000000000013',
+      'Valhalla',
+      Object.keys(VALHALLA),
+      {},
+      {},
+      '310000000000000004',
+      VALHALLA,
+    ),
+  ]),
+  channels: {
+    approvalsChannelId: '210000000000000002',
+    announcementsChannelId: '210000000000000001',
+  },
 };

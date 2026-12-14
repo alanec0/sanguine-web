@@ -1,11 +1,20 @@
 import { Fragment, useState } from 'react';
-import { MetaFunction, Link, useLoaderData, useNavigate } from 'react-router';
+import {
+  LoaderFunctionArgs,
+  MetaFunction,
+  Link,
+  useLoaderData,
+  useNavigate,
+} from 'react-router';
 
 import { Box, Container, Flex, Table, Text } from '@radix-ui/themes';
-import { getCurrentBingo } from '~/services/bingo-service.server';
+import { getBingo } from '~/services/bingo-service.server';
 import type { IBingo } from '~/services/bingo-service.server';
-import { getLatestAdminBingo } from '~/services/events-admin-service.server';
-import { getMemberNameMap } from '~/services/member-names.server';
+import {
+  getAdminBingo,
+  getLatestAdminBingo,
+} from '~/services/events-admin-service.server';
+import { getBingoPeople } from '~/services/member-names.server';
 import { getUsersWithNicknames } from '~/services/sanguine-service.server';
 import { getCompetitionByIdOrNull } from '~/services/wom-api-service.server';
 import { getItemNames } from '~/services/osrs-wiki-prices-service.server';
@@ -34,6 +43,7 @@ import {
   buildTeamTotals,
   canonicalizeDropItems,
   groupBingoDropsByTile,
+  guestKeys,
   rankSpoons,
   scorePerDrop,
   sumGainsByMember,
@@ -60,6 +70,8 @@ import {
   plural,
 } from '~/utils/stats-format';
 import { pageMeta } from '~/utils/seo';
+import { bingoPath, bingoRef } from '~/utils/bingo-ref';
+import { publicBingoEvent } from '~/utils/bingo-view';
 
 export const meta: MetaFunction = ({ location }) =>
   pageMeta({
@@ -85,20 +97,26 @@ const dropsOf = (standing: {
     memberId: drop.submittedByDiscordId ?? null,
   }));
 
-export async function loader() {
+export async function loader({ params }: LoaderFunctionArgs) {
+  // /bingo/stats is Sanguine's latest bingo; /bingo/<slug>/stats is that bingo
+  const { slug } = params;
   // The admin read carries rosters and a submitter per approved drop, and keeps
   // serving the last bingo after it ends. Without it (no service token, older
   // API) the public payload still gives drops per team and tile, just nobody's
   // name; the member views then drop out.
   const [adminBingo, itemNames] = await Promise.all([
-    getLatestAdminBingo().catch(() => null),
+    (slug ? getAdminBingo(slug) : getLatestAdminBingo())
+      // By slug the admin read also serves a cancelled bingo, which has no page
+      .then(found => (found?.event.status === 'CANCELLED' ? null : found))
+      .catch(() => null),
     // Real item names tell shorthand from a different item; without them only
     // typos are folded
     getItemNames().catch((): string[] => []),
   ]);
-  const bingo = adminBingo ?? (await getCurrentBingo().catch(() => null));
+  const bingo =
+    adminBingo ?? (await getBingo(bingoRef(slug)).catch(() => null));
   if (!bingo || bingo.event.status === 'DRAFT') {
-    return { stats: null };
+    return { stats: null, slug };
   }
   const rosters = (adminBingo?.standings ?? []).map(standing => ({
     teamId: standing.teamId,
@@ -113,8 +131,9 @@ export async function loader() {
 
   // The WOM competition running beside the bingo says how much everyone played.
   // It is decoration here: without it the page is drops only.
+  // The one in events-config belongs to Sanguine's own bingo.
   const competition =
-    BINGO_COMPETITION_ID !== null && rosters.length > 0
+    !slug && BINGO_COMPETITION_ID !== null && rosters.length > 0
       ? (await getCompetitionByIdOrNull(BINGO_COMPETITION_ID)) ?? null
       : null;
   const [users, alts] = competition
@@ -162,13 +181,23 @@ export async function loader() {
     drops,
     members,
   );
-  const nameByDiscordId = await getMemberNameMap(
+  const { nameByDiscordId, guestIds } = await getBingoPeople(
+    adminBingo,
     members.map(member => member.memberId),
   );
+  // A player from another clan has no profile here, and their Discord id is not
+  // ours to publish: the page tells them apart by a stand-in key
+  const guestKeyById = guestKeys(guestIds);
+  const person = (discordId: string) => ({
+    memberId: guestKeyById.get(discordId) ?? discordId,
+    profileId: guestKeyById.has(discordId) ? null : discordId,
+    memberName: nameByDiscordId[discordId] ?? null,
+  });
 
   return {
+    slug,
     stats: {
-      event: bingo.event,
+      event: publicBingoEvent(bingo.event),
       competition: competition
         ? {
             id: competition.id,
@@ -212,13 +241,13 @@ export async function loader() {
       })),
       members: members.map(member => ({
         ...member,
-        memberName: nameByDiscordId[member.memberId] ?? null,
+        ...person(member.memberId),
       })),
       drops: drops.map(drop => ({
         ...drop,
-        memberName: drop.memberId
-          ? nameByDiscordId[drop.memberId] ?? null
-          : null,
+        ...(drop.memberId
+          ? person(drop.memberId)
+          : { profileId: null, memberName: null }),
       })),
     },
   };
@@ -261,7 +290,7 @@ function Figure({
 }
 
 export default function BingoStats() {
-  const { stats } = useLoaderData<typeof loader>();
+  const { stats, slug } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const [sort, setSort] = useState<SortConfig<SortKey>>({
     key: 'drops',
@@ -359,8 +388,8 @@ export default function BingoStats() {
     iconAlt: teamName(member.teamId),
     label: member.memberName ?? 'Unknown',
     value,
-    onClick: member.memberName
-      ? () => navigate(`/users/${member.memberId}`)
+    onClick: member.profileId
+      ? () => navigate(`/users/${member.profileId}`)
       : undefined,
   });
   const spoons = rankSpoons(members);
@@ -460,7 +489,7 @@ export default function BingoStats() {
         {/* Labelled figures, as on the bingo page, rather than a sentence */}
         <span className="flex flex-wrap gap-x-8 gap-y-1">
           <span className="whitespace-nowrap">
-            <Link to="/bingo" className={proseLinkClass}>
+            <Link to={bingoPath(slug)} className={proseLinkClass}>
               {event.name}
             </Link>{' '}
             <span className="text-gray-500">
@@ -714,7 +743,7 @@ export default function BingoStats() {
                         </Table.Cell>
                         <Table.Cell>
                           <MemberName
-                            memberId={member.memberId}
+                            memberId={member.profileId}
                             memberName={member.memberName}
                             // The link navigates; it mustn't also unfold the row.
                             onClick={e => e.stopPropagation()}
@@ -1007,7 +1036,7 @@ export default function BingoStats() {
                               {membersHere.map(({ member, count }, i) => (
                                 <span key={member.memberId}>
                                   <MemberName
-                                    memberId={member.memberId}
+                                    memberId={member.profileId}
                                     memberName={member.memberName}
                                   />
                                   {count > 1 && (
@@ -1109,7 +1138,7 @@ export default function BingoStats() {
                       {hasMembers && (
                         <Table.Cell className="hidden md:table-cell">
                           <MemberName
-                            memberId={drop.memberId}
+                            memberId={drop.profileId}
                             memberName={drop.memberName}
                           />
                         </Table.Cell>

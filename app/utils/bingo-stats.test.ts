@@ -4,6 +4,7 @@ import {
   buildTeamTotals,
   canonicalizeDropItems,
   groupBingoDropsByTile,
+  guestKeys,
   rankSpoons,
   scorePerDrop,
   sumGainsByMember,
@@ -249,5 +250,20 @@ describe('canonicalizeDropItems with real item names', () => {
       { name: 'Crystal weapon seed', count: 1 },
       { name: 'Enhanced crystal weapon seed', count: 1 },
     ]);
+  });
+});
+
+describe('guestKeys', () => {
+  it('gives each guest a stand-in that says nothing about their Discord id', () => {
+    const keys = guestKeys(
+      new Set(['920000000000000002', '910000000000000001']),
+    );
+
+    expect([...keys.values()]).toEqual(['guest-1', 'guest-2']);
+    // The same guests get the same keys whatever order they arrive in
+    expect(keys.get('910000000000000001')).toBe('guest-1');
+    expect(guestKeys(['910000000000000001', '920000000000000002'])).toEqual(
+      keys,
+    );
   });
 });

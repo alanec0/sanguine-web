@@ -5,6 +5,7 @@ import {
   bingoTierByTile,
   bingoTileState,
   latestBingoDrops,
+  publicBingoEvent,
   bingoStars,
   bingoTierFills,
   startsInLabel,
@@ -224,5 +225,34 @@ describe('startsInLabel', () => {
   it('is null once the start has arrived', () => {
     expect(startsInLabel(0)).toBeNull();
     expect(startsInLabel(-5 * MINUTE)).toBeNull();
+  });
+});
+
+describe('publicBingoEvent', () => {
+  it('keeps what a page shows and drops where the bingo runs and who approves', () => {
+    const adminEvent = {
+      id: 'e1',
+      slug: 'clan-clash',
+      name: 'Clan Clash',
+      status: 'ACTIVE' as const,
+      startDate: '2026-12-01T00:00:00.000Z',
+      endDate: '2026-12-15T00:00:00.000Z',
+      fixedEnd: true,
+      plannedStart: null,
+      guildId: '100000000000000002',
+      approverRoleId: '310000000000000001',
+      rosterFromRoles: true,
+    };
+
+    expect(publicBingoEvent(adminEvent)).toEqual({
+      id: 'e1',
+      slug: 'clan-clash',
+      name: 'Clan Clash',
+      status: 'ACTIVE',
+      startDate: '2026-12-01T00:00:00.000Z',
+      endDate: '2026-12-15T00:00:00.000Z',
+      fixedEnd: true,
+      plannedStart: null,
+    });
   });
 });

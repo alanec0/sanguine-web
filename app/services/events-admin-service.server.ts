@@ -9,8 +9,10 @@ import type { IBingoBoardInput } from '~/utils/bingo-board';
 import type {
   IBingo,
   IBingoDrop,
+  IBingoEvent,
   IBingoStanding,
 } from '~/services/bingo-service.server';
+import { HOME_BINGO_REF } from '~/utils/bingo-ref';
 
 /**
  * Client for the sanguine-events admin API (bearer service token). Every call
@@ -88,7 +90,9 @@ const adminRequest = async <T>(
   const method = init?.method ?? 'POST';
   const response = await trackOutbound(
     'events-api',
-    `${method} /admin${path.replace(/\/[^/]*\d[^/]*/g, '/:id')}`,
+    `${method} /admin${path
+      .replace(/^\/bingos\/(?!current\b|latest\b)[^/]+/, '/bingos/:ref')
+      .replace(/\/[^/]*\d[^/]*/g, '/:id')}`,
     () =>
       fetch(`${EVENTS_API_URL}/admin${path}`, {
         method,
@@ -290,12 +294,30 @@ export interface IBingoApprovedDrop extends IBingoDrop {
 export interface IAdminBingoStanding
   extends Omit<IBingoStanding, 'approvedDrops'> {
   memberDiscordIds: string[];
+  /**
+   * In-game names by Discord id, kept where teams are Discord roles: those
+   * players are from other clans, so the clan's own records do not know them.
+   * Absent on older API deploys.
+   */
+  memberNames?: Record<string, string>;
   /** Discord role announcements tag instead of pinging every member */
   roleId: string | null;
   approvedDrops: IBingoApprovedDrop[];
 }
 
-export interface IAdminBingo extends Omit<IBingo, 'standings' | 'board'> {
+/** Where a bingo runs and who may approve: operational config, admin payload only. */
+export interface IAdminBingoEvent extends IBingoEvent {
+  /** The Discord server it runs in */
+  guildId: string;
+  /** A role in that server that may approve and reject, besides staff */
+  approverRoleId: string | null;
+  /** Teams are whoever holds each team's Discord role (a multi-clan bingo) */
+  rosterFromRoles: boolean;
+}
+
+export interface IAdminBingo
+  extends Omit<IBingo, 'event' | 'standings' | 'board'> {
+  event: IAdminBingoEvent;
   board: IBingo['board'] & {
     /** Optimistic-concurrency token for board edits */
     version: number;
@@ -314,6 +336,10 @@ export interface ICreateBingoInput {
   announcementsChannelId: string;
   /** When the event ends, as an exact instant (ISO) */
   endDate: string;
+  /** The Discord server it runs in; Sanguine's own when left out */
+  guildId?: string;
+  approverRoleId?: string;
+  rosterFromRoles?: boolean;
 }
 
 const orNullOn404 = async <T>(request: Promise<T>): Promise<T | null> => {
@@ -327,12 +353,25 @@ const orNullOn404 = async <T>(request: Promise<T>): Promise<T | null> => {
   }
 };
 
-/** The open bingo with rosters and admin-only config, or null when there isn't one. */
-export const getAdminBingo = (): Promise<IAdminBingo | null> =>
-  orNullOn404(adminRequest<IAdminBingo>('/bingos/current', { method: 'GET' }));
+const bingoUrl = (ref: string, rest = ''): string =>
+  `/bingos/${encodeURIComponent(ref)}${rest}`;
 
 /**
- * The open bingo, or else the most recently completed one however long ago it
+ * A bingo with rosters and admin-only config. By slug: that bingo whatever its
+ * state, cancelled included. With no slug: Sanguine's open bingo. Null when
+ * there is none.
+ */
+export const getAdminBingo = (
+  ref: string = HOME_BINGO_REF,
+): Promise<IAdminBingo | null> =>
+  orNullOn404(adminRequest<IAdminBingo>(bingoUrl(ref), { method: 'GET' }));
+
+/** Every bingo, newest first, with the server each runs in. */
+export const getAdminBingos = (): Promise<IAdminBingoEvent[]> =>
+  adminRequest<IAdminBingoEvent[]>('/bingos', { method: 'GET' });
+
+/**
+ * Sanguine's open bingo, or else its most recently completed one however long ago it
  * ended. Null when no bingo was ever run (or the API predates the route).
  */
 export const getLatestAdminBingo = (): Promise<IAdminBingo | null> =>
@@ -340,34 +379,30 @@ export const getLatestAdminBingo = (): Promise<IAdminBingo | null> =>
 
 /** Create a draft. Tiles may still be unnamed; the API refuses to start until they aren't. */
 export const createBingo = (input: ICreateBingoInput, actingUserId: string) =>
-  adminRequest<{ eventId: string }>('/bingos', {
+  adminRequest<{ eventId: string; slug: string }>('/bingos', {
     actingUserId,
-    body: {
-      name: input.name,
-      board: input.board,
-      approvalsChannelId: input.approvalsChannelId,
-      announcementsChannelId: input.announcementsChannelId,
-      endDate: input.endDate,
-    },
+    body: input,
   });
 
 /**
- * Replace the board of the open bingo, draft or running. Tiles sent back with
+ * Replace the board of an open bingo, draft or running. Tiles sent back with
  * their id keep every team's progress. On a running bingo the API refuses to
  * change the grid size, to save an unnamed tile, or to remove a tile a team has
  * drops on. 409s if the board's version moved since it was loaded.
  */
 export const updateBingoBoard = (
+  ref: string,
   input: { board: IBingoBoardInput; version: number },
   actingUserId: string,
 ) =>
   adminRequest<{ size: number; tileCount: number; version: number }>(
-    '/bingos/current/board',
+    bingoUrl(ref, '/board'),
     { method: 'PUT', actingUserId, body: input },
   );
 
 /** Update bingo settings: the end, a draft's planned start, and/or the Discord channels. */
 export const updateBingoSettings = (
+  ref: string,
   input: IUpdateRaceSettingsInput,
   actingUserId: string,
 ) =>
@@ -377,35 +412,45 @@ export const updateBingoSettings = (
     endDate: string;
     approvalsChannelId: string;
     announcementsChannelId: string;
-  }>('/bingos/current', { method: 'PATCH', actingUserId, body: input });
+  }>(bingoUrl(ref), { method: 'PATCH', actingUserId, body: input });
 
-export const startBingo = (actingUserId: string) =>
+export const startBingo = (ref: string, actingUserId: string) =>
   adminRequest<{ started: boolean; teamCount: number }>(
-    '/bingos/current/start',
+    bingoUrl(ref, '/start'),
     { actingUserId },
   );
 
-export const endBingo = (actingUserId: string) =>
-  adminRequest<IAdminBingo>('/bingos/current/end', { actingUserId });
+export const endBingo = (ref: string, actingUserId: string) =>
+  adminRequest<IAdminBingo>(bingoUrl(ref, '/end'), { actingUserId });
 
-export const cancelBingo = (actingUserId: string) =>
-  adminRequest<{ cancelled: boolean }>('/bingos/current/cancel', {
+export const cancelBingo = (ref: string, actingUserId: string) =>
+  adminRequest<{ cancelled: boolean }>(bingoUrl(ref, '/cancel'), {
     actingUserId,
   });
 
-/** Unlike a race team, a bingo team must have a role: announcements tag it. */
+export interface IAddBingoTeamInput {
+  name: string;
+  /** Empty where teams are Discord roles: the roster follows the role */
+  memberDiscordIds: string[];
+  /**
+   * Announcements tag it, so a bingo team always has one. Left out where teams
+   * are Discord roles, the events service makes the role and a team channel.
+   */
+  roleId?: string;
+}
+
 export const addBingoTeam = (
-  name: string,
-  memberDiscordIds: string[],
+  ref: string,
+  team: IAddBingoTeamInput,
   actingUserId: string,
-  roleId: string,
 ) =>
-  adminRequest<{ teamId: string; name: string }>('/bingos/current/teams', {
-    actingUserId,
-    body: { name, memberDiscordIds, roleId },
-  });
+  adminRequest<{ teamId: string; name: string; roleId: string | null }>(
+    bingoUrl(ref, '/teams'),
+    { actingUserId, body: team },
+  );
 
 export const updateBingoTeam = (
+  ref: string,
   name: string,
   // The role can be swapped, not cleared
   patch: { name?: string; memberDiscordIds?: string[]; roleId?: string },
@@ -415,15 +460,19 @@ export const updateBingoTeam = (
     name: string;
     memberDiscordIds: string[];
     roleId: string | null;
-  }>(`/bingos/current/teams/${encodeURIComponent(name)}`, {
+  }>(bingoUrl(ref, `/teams/${encodeURIComponent(name)}`), {
     method: 'PATCH',
     actingUserId,
     body: patch,
   });
 
-export const removeBingoTeam = (name: string, actingUserId: string) =>
+export const removeBingoTeam = (
+  ref: string,
+  name: string,
+  actingUserId: string,
+) =>
   adminRequest<{ removed: boolean }>(
-    `/bingos/current/teams/${encodeURIComponent(name)}`,
+    bingoUrl(ref, `/teams/${encodeURIComponent(name)}`),
     { method: 'DELETE', actingUserId },
   );
 
@@ -432,6 +481,7 @@ export const removeBingoTeam = (name: string, actingUserId: string) =>
  * bingos only; the API announces the change and the team's new total.
  */
 export const setBingoTileProgress = (
+  ref: string,
   name: string,
   tileId: string,
   progress: number,
@@ -444,6 +494,9 @@ export const setBingoTileProgress = (
     tier: number;
     points: number;
   }>(
-    `/bingos/current/teams/${encodeURIComponent(name)}/tiles/${tileId}/progress`,
+    bingoUrl(
+      ref,
+      `/teams/${encodeURIComponent(name)}/tiles/${tileId}/progress`,
+    ),
     { method: 'PUT', actingUserId, body: { progress } },
   );

@@ -77,32 +77,33 @@ export function ChannelSelect({
  * Discord role for a team: announcements tag the role instead of pinging every
  * member. Sourced like the channel pickers (bot token, guild roles minus
  * @everyone and bot roles). Optional on a tile race, where "No role" falls
- * back to member pings; `required` (bingo) drops that choice.
+ * back to member pings; `required` (bingo) drops that choice. `name` and
+ * `noneLabel` let the same picker ask for any other role.
  */
 export function RoleSelect({
   roles,
   defaultValue,
   id,
   required = false,
+  name = 'teamRole',
+  noneLabel = 'No role — tag members individually',
 }: {
   roles: IGuildRole[];
   defaultValue?: string;
   id?: string;
   required?: boolean;
+  name?: string;
+  noneLabel?: string;
 }) {
   return (
     <Select.Root
-      name="teamRole"
+      name={name}
       required={required}
       defaultValue={defaultValue ?? (required ? undefined : ROLE_NONE)}
     >
       <Select.Trigger id={id} placeholder="Pick a role" className="min-w-56" />
       <Select.Content>
-        {!required && (
-          <Select.Item value={ROLE_NONE}>
-            No role — tag members individually
-          </Select.Item>
-        )}
+        {!required && <Select.Item value={ROLE_NONE}>{noneLabel}</Select.Item>}
         {roles.map(role => (
           <Select.Item key={role.id} value={role.id}>
             @{role.name}
@@ -296,6 +297,7 @@ export function TeamEditFields({
   roles,
   members,
   roleRequired = false,
+  fromRoles = false,
 }: {
   teamId: string;
   name: string;
@@ -304,6 +306,8 @@ export function TeamEditFields({
   roles: IGuildRole[];
   members: IPickerMember[];
   roleRequired?: boolean;
+  /** The roster is whoever holds the team's role, so there is nobody to pick */
+  fromRoles?: boolean;
 }) {
   return (
     <>
@@ -320,17 +324,21 @@ export function TeamEditFields({
           className="text-lg"
         />
       </div>
-      <div className={fieldClass}>
-        <Label className="text-lg" htmlFor={`editMembers-${teamId}`}>
-          Members
-        </Label>
-        <MemberPicker
-          id={`editMembers-${teamId}`}
-          members={members}
-          inputName="members"
-          defaultSelectedIds={memberDiscordIds}
-        />
-      </div>
+      {fromRoles ? (
+        <input type="hidden" name="fromRoles" value="1" />
+      ) : (
+        <div className={fieldClass}>
+          <Label className="text-lg" htmlFor={`editMembers-${teamId}`}>
+            Members
+          </Label>
+          <MemberPicker
+            id={`editMembers-${teamId}`}
+            members={members}
+            inputName="members"
+            defaultSelectedIds={memberDiscordIds}
+          />
+        </div>
+      )}
       <div className={fieldClass}>
         <Label className="text-lg" htmlFor={`editRole-${teamId}`}>
           Team role
@@ -352,11 +360,17 @@ export function AddTeamForm({
   members,
   errors,
   roleRequired = false,
+  fromRoles = false,
 }: {
   roles: IGuildRole[];
   members: IPickerMember[];
   errors?: string[] | null;
   roleRequired?: boolean;
+  /**
+   * The roster is whoever holds the team's role: there is nobody to pick, and
+   * with no role chosen the events service makes one, plus a team channel
+   */
+  fromRoles?: boolean;
 }) {
   const submitting = usePendingIntent() === 'addteam';
 
@@ -380,17 +394,34 @@ export function AddTeamForm({
             placeholder="Blood Reapers"
           />
         </div>
-        <div className={fieldClass}>
-          <Label className="text-lg" htmlFor="members">
-            Members
-          </Label>
-          <MemberPicker id="members" members={members} inputName="members" />
-        </div>
+        {fromRoles ? (
+          <input type="hidden" name="fromRoles" value="1" />
+        ) : (
+          <div className={fieldClass}>
+            <Label className="text-lg" htmlFor="members">
+              Members
+            </Label>
+            <MemberPicker id="members" members={members} inputName="members" />
+          </div>
+        )}
         <div className={fieldClass}>
           <Label className="text-lg" htmlFor="teamRole">
             Team role
           </Label>
-          <RoleSelect id="teamRole" roles={roles} required={roleRequired} />
+          <RoleSelect
+            id="teamRole"
+            roles={roles}
+            required={roleRequired && !fromRoles}
+            noneLabel={
+              fromRoles ? 'Make a new role and team channel' : undefined
+            }
+          />
+          {fromRoles && (
+            <Text size="3" className="text-gray-500">
+              Whoever holds the role is on the team. Players pick theirs on the
+              join panel; move someone by changing their role in Discord.
+            </Text>
+          )}
         </div>
         {errors && <ActionErrors errors={errors} />}
         <Button
