@@ -4,6 +4,7 @@ import type {
 } from '../services/events-admin-service.server';
 import type { IBingoLine, IBingoTile } from '../services/bingo-service.server';
 import { MOCK_USERS } from '~/mocks/fixtures.server';
+import type { IBingoTileItem } from '~/utils/bingo-board';
 import {
   HOME_GUILD_ID,
   MOCK_EVENT_GUILD_ID,
@@ -23,7 +24,7 @@ type TileSeed = {
   description?: string;
   image?: string;
   /** The drops that count; absent = the item is free text */
-  items?: string[];
+  items?: IBingoTileItem[];
   tiers: [number, number][];
 };
 
@@ -43,9 +44,9 @@ const tileSeeds: TileSeed[] = [
       'Enhanced crystal weapon seed',
     ],
     items: [
-      'Crystal armour seed',
-      'Crystal weapon seed',
-      'Enhanced crystal weapon seed',
+      { name: 'Crystal armour seed', itemId: 23956 },
+      { name: 'Crystal weapon seed', itemId: 4207 },
+      { name: 'Enhanced crystal weapon seed', itemId: 25859 },
     ],
     tiers: threeTier,
   },
@@ -53,22 +54,23 @@ const tileSeeds: TileSeed[] = [
     name: 'Any GWD unique',
     drops: ['Bandos tassets'],
     items: [
-      'Bandos chestplate',
-      'Bandos tassets',
-      'Bandos boots',
-      'Bandos hilt',
-      'Armadyl helmet',
-      'Armadyl chestplate',
-      'Armadyl chainskirt',
-      'Armadyl hilt',
-      'Saradomin sword',
-      "Saradomin's light",
-      'Armadyl crossbow',
-      'Saradomin hilt',
-      'Steam battlestaff',
-      'Zamorakian spear',
-      'Staff of the dead',
-      'Zamorak hilt',
+      { name: 'Bandos chestplate', itemId: 11832 },
+      { name: 'Bandos tassets', itemId: 11834 },
+      { name: 'Bandos boots', itemId: 11836 },
+      { name: 'Bandos hilt', itemId: 11812 },
+      { name: 'Armadyl helmet', itemId: 11826 },
+      { name: 'Armadyl chestplate', itemId: 11828 },
+      { name: 'Armadyl chainskirt', itemId: 11830 },
+      { name: 'Armadyl hilt', itemId: 11810 },
+      { name: 'Saradomin sword', itemId: 11838 },
+      { name: "Saradomin's light", itemId: 13256 },
+      { name: 'Armadyl crossbow', itemId: 11785 },
+      { name: 'Saradomin hilt', itemId: 11814 },
+      { name: 'Steam battlestaff', itemId: 11787 },
+      { name: 'Zamorakian spear', itemId: 11824 },
+      { name: 'Staff of the dead', itemId: 11791 },
+      // Typed by hand in the editor: no item id
+      { name: 'Zamorak hilt', itemId: null },
     ],
     tiers: [[1, 3]],
   },

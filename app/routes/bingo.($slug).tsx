@@ -526,7 +526,7 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
   const fileId = useId();
   const [file, setFile] = useState<{ name: string; problem: string | null }>();
   // With a list of what counts the item is picked from it; a lone item is a given
-  const items = tile.items ?? [];
+  const items = (tile.items ?? []).map(item => item.name);
   const onlyItem = items.length === 1 ? items[0] : '';
   const [itemText, setItemText] = useState(onlyItem);
   const pickedItem = items.find(

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   addItems,
   dropSources,
+  findItem,
   matchItems,
   searchDropSources,
+  searchItems,
+  sourceItems,
 } from '~/utils/bingo-drop-sources';
 
 const categories = {
@@ -21,20 +24,34 @@ const names = {
 };
 
 describe('dropSources', () => {
-  it('lists each collection log page with its drops by name, bosses and raids first', () => {
+  it('lists each collection log page with its drops and their item ids, bosses and raids first', () => {
     expect(dropSources(categories, names)).toEqual([
       {
         group: 'Bosses',
         name: 'General Graardor',
         // An id with no name is left out
-        items: ['Pet general Graardor', 'Bandos hilt'],
+        items: [
+          { name: 'Pet general Graardor', itemId: 1 },
+          { name: 'Bandos hilt', itemId: 2 },
+        ],
       },
-      { group: 'Bosses', name: 'Vorkath', items: ['Vorki'] },
-      { group: 'Raids', name: 'Chambers of Xeric', items: ['Twisted bow'] },
+      {
+        group: 'Bosses',
+        name: 'Vorkath',
+        items: [{ name: 'Vorki', itemId: 3 }],
+      },
+      {
+        group: 'Raids',
+        name: 'Chambers of Xeric',
+        items: [{ name: 'Twisted bow', itemId: 4 }],
+      },
       {
         group: 'Other',
         name: 'All Pets',
-        items: ['Pet general Graardor', 'Vorki'],
+        items: [
+          { name: 'Pet general Graardor', itemId: 1 },
+          { name: 'Vorki', itemId: 3 },
+        ],
       },
     ]);
   });
@@ -79,9 +96,42 @@ describe('matchItems', () => {
 });
 
 describe('addItems', () => {
-  it('keeps the first spelling of a name and drops blanks', () => {
+  it('keeps the first entry of a name and drops blanks', () => {
     expect(
-      addItems(['Bandos hilt'], [' bandos HILT ', '', 'Vorki', 'Vorki']),
-    ).toEqual(['Bandos hilt', 'Vorki']);
+      addItems(
+        [{ name: 'Bandos hilt' }],
+        [
+          { name: ' bandos HILT ', itemId: 2 },
+          { name: '' },
+          { name: 'Vorki', itemId: 3 },
+          { name: 'Vorki', itemId: 9 },
+        ],
+      ),
+    ).toEqual([{ name: 'Bandos hilt' }, { name: 'Vorki', itemId: 3 }]);
+  });
+});
+
+describe('items across sources', () => {
+  const known = sourceItems(dropSources(categories, names));
+
+  it('holds each item once, whichever pages list it', () => {
+    expect(known).toEqual([
+      { name: 'Pet general Graardor', itemId: 1 },
+      { name: 'Bandos hilt', itemId: 2 },
+      { name: 'Vorki', itemId: 3 },
+      { name: 'Twisted bow', itemId: 4 },
+    ]);
+  });
+
+  it('searches them by name and finds one by its exact name', () => {
+    expect(searchItems(known, 'o', 2)).toEqual([
+      { name: 'Bandos hilt', itemId: 2 },
+      { name: 'Pet general Graardor', itemId: 1 },
+    ]);
+    expect(findItem(known, ' twisted BOW ')).toEqual({
+      name: 'Twisted bow',
+      itemId: 4,
+    });
+    expect(findItem(known, 'Twisted')).toBeUndefined();
   });
 });

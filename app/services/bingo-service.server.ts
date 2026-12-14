@@ -1,5 +1,6 @@
 import * as process from 'process';
 import { trackOutbound } from '~/utils/outbound.server';
+import type { IBingoTileItem } from '~/utils/bingo-board';
 import { HOME_BINGO_REF } from '~/utils/bingo-ref';
 
 /**
@@ -38,7 +39,7 @@ export interface IBingoTile {
    * The drops that count, when the tile lists them: a submission must name one.
    * Empty (or absent, from an older events API) means the item is free text.
    */
-  items?: string[];
+  items?: IBingoTileItem[];
   /** Approved drops that max the tile out */
   quantity: number;
   tiers: IBingoTier[];
@@ -82,6 +83,8 @@ export interface IBingoDrop {
   tileIndex: number;
   /** What dropped, when the submitter said (absent on older API deploys) */
   item?: string | null;
+  /** The game's item id, when the tile's list gave one */
+  itemId?: number | null;
   note: string | null;
   submittedAt: string;
   approvedAt: string;

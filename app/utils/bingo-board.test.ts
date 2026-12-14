@@ -68,7 +68,10 @@ describe('toBingoTileInputs', () => {
         name: '',
         description: null,
         imageUrl: 'https://oldschool.runescape.wiki/images/Vorkath.png',
-        items: ["Vorkath's head", 'Vorki'],
+        items: [
+          { name: "Vorkath's head", itemId: 21907 },
+          { name: 'Vorki', itemId: null },
+        ],
         tiers: [{ quantity: 1, points: 4 }],
       },
     ];
@@ -84,7 +87,7 @@ describe('toBingoTileInputs', () => {
         id: 'b2',
         name: '',
         imageUrl: 'https://oldschool.runescape.wiki/images/Vorkath.png',
-        items: ["Vorkath's head", 'Vorki'],
+        items: [{ name: "Vorkath's head", itemId: 21907 }, { name: 'Vorki' }],
         tiers: [{ quantity: 1, points: 4 }],
       },
     ]);
@@ -395,7 +398,12 @@ describe('parseBingoBoardPayload', () => {
           },
           {
             name: '',
-            items: ['Vorki', 7],
+            items: [
+              { name: 'Vorki', itemId: 21992 },
+              { name: 'Typed by hand', itemId: null },
+              'Vorki',
+              7,
+            ],
             tiers: [{ quantity: 1, points: 1, tier: 1 }],
           },
         ],
@@ -412,7 +420,11 @@ describe('parseBingoBoardPayload', () => {
           description: 'Any seed',
           tiers: SEED_TIERS,
         },
-        { name: '', items: ['Vorki'], tiers: [{ quantity: 1, points: 1 }] },
+        {
+          name: '',
+          items: [{ name: 'Vorki', itemId: 21992 }, { name: 'Typed by hand' }],
+          tiers: [{ quantity: 1, points: 1 }],
+        },
       ],
     });
   });

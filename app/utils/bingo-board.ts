@@ -9,6 +9,15 @@ export interface IBingoTierInput {
 }
 
 /** A tile as the events API accepts it. */
+/**
+ * One drop that counts for a tile. `itemId` is the game's item id, which the
+ * collection log gives; a name typed by hand has none (null in a payload).
+ */
+export interface IBingoTileItem {
+  name: string;
+  itemId?: number | null;
+}
+
 export interface IBingoTileInput {
   /**
    * The tile's id on the saved board it was loaded from; absent on tiles added
@@ -22,10 +31,10 @@ export interface IBingoTileInput {
   /** Admin-picked OSRS wiki artwork (wiki-hosted URLs only) */
   imageUrl?: string;
   /**
-   * The drops that count, by name. With a list, players pick the item from it
-   * and nothing else is taken; without one the item is free text.
+   * The drops that count. With a list, players pick the item from it and
+   * nothing else is taken; without one the item is free text.
    */
-  items?: string[];
+  items?: IBingoTileItem[];
   tiers: IBingoTierInput[];
 }
 
@@ -43,7 +52,7 @@ export interface IBingoTileLike {
   description: string | null;
   imageUrl: string | null;
   /** Absent from an events API that predates item lists */
-  items?: string[];
+  items?: IBingoTileItem[];
   tiers: IBingoTierInput[];
 }
 
@@ -73,7 +82,14 @@ export const toBingoTileInputs = (tiles: IBingoTileLike[]): IBingoTileInput[] =>
     name: tile.name,
     ...(tile.description ? { description: tile.description } : {}),
     ...(tile.imageUrl ? { imageUrl: tile.imageUrl } : {}),
-    ...(tile.items?.length ? { items: tile.items } : {}),
+    ...(tile.items?.length
+      ? {
+          items: tile.items.map(({ name, itemId }) => ({
+            name,
+            ...(itemId ? { itemId } : {}),
+          })),
+        }
+      : {}),
     tiers: tile.tiers.map(({ quantity, points }) => ({ quantity, points })),
   }));
 
@@ -307,6 +323,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const optionalText = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
+const parseTileItem = (raw: unknown): IBingoTileItem[] =>
+  isRecord(raw) && typeof raw.name === 'string'
+    ? [
+        {
+          name: raw.name,
+          ...(typeof raw.itemId === 'number' ? { itemId: raw.itemId } : {}),
+        },
+      ]
+    : [];
+
 const parseTile = (raw: unknown): IBingoTileInput | null => {
   if (!isRecord(raw) || !Array.isArray(raw.tiers)) {
     return null;
@@ -325,7 +351,7 @@ const parseTile = (raw: unknown): IBingoTileInput | null => {
   const description = optionalText(raw.description);
   const imageUrl = optionalText(raw.imageUrl);
   const items = Array.isArray(raw.items)
-    ? raw.items.filter((item): item is string => typeof item === 'string')
+    ? raw.items.flatMap(parseTileItem)
     : [];
   return {
     ...(id ? { id } : {}),
