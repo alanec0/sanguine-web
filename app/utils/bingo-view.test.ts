@@ -293,6 +293,6 @@ describe('screenshotProblem', () => {
     );
     expect(
       screenshotProblem({ size: 10 * 1024 * 1024 + 1, type: 'image/png' }),
-    ).toMatch(/too large/);
+    ).toMatch(/10 MB/);
   });
 });

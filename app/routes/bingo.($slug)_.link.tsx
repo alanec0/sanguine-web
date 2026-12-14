@@ -67,14 +67,9 @@ export default function BingoLink() {
       {refused ? (
         <>
           <Text as="p" size="3" className="text-gray-300">
-            That link did not work. A link lasts about a month, and all of it
-            has to be opened.
-          </Text>
-          <Text as="p" size="3" className="mt-3 text-gray-400">
-            Get a new one in the bingo&apos;s Discord server: press{' '}
-            <span className="text-gray-100">Get my website link</span>, or type{' '}
-            <span className="text-gray-100">/bingo web</span>. Or sign in with
-            Discord here.
+            That link didn&apos;t work. Get a new one with{' '}
+            <span className="text-gray-100">/bingo web</span> in the
+            bingo&apos;s Discord, or sign in here.
           </Text>
           <div className="mt-4">
             <DiscordSignIn returnTo={bingoPath(slug)} />

@@ -12,10 +12,10 @@ import {
   useRevalidator,
   useSearchParams,
 } from 'react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { Box, Flex, Popover, Table, Text } from '@radix-ui/themes';
-import { getBingo, getBingos } from '~/services/bingo-service.server';
+import { getBingo } from '~/services/bingo-service.server';
 import type {
   IBingo,
   IBingoDrop,
@@ -58,6 +58,7 @@ import {
   bingoLineLabel,
   bingoTierByTile,
   bingoTileState,
+  isOpenBingo,
   latestBingoDrops,
   MAX_SCREENSHOT_BYTES,
   publicBingoEvent,
@@ -101,9 +102,6 @@ const toDropView = (
   submittedBy,
 });
 
-const isOpen = (event: IBingo['event']) =>
-  event.status === 'DRAFT' || event.status === 'ACTIVE';
-
 export async function loader({ params, request }: LoaderFunctionArgs) {
   // /bingo is Sanguine's own bingo; /bingo/<slug> is any bingo by name: another
   // clan event running in its own server, or one from the archive
@@ -112,11 +110,8 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
   // The admin read has rosters and drop submitters; they are resolved to names
   // here so Discord ids never reach the browser. The public read decides what
   // shows: by slug the admin one also serves a cancelled bingo, which has no page.
-  const [named, bingos] = await Promise.all([
-    getAdminBingo(ref).catch(() => null),
-    getBingos().catch(() => []),
-  ]);
-  const openBingo = named && isOpen(named.event) ? named : null;
+  const named = await getAdminBingo(ref).catch(() => null);
+  const openBingo = named && isOpenBingo(named.event) ? named : null;
   // "The events service has no bingo" and "the events service did not answer" are
   // different pages: the first is the old page, the second asks the visitor to wait.
   let unavailable = false;
@@ -129,13 +124,9 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
   if (!bingo && slug && !unavailable) {
     throw new Response(`No bingo at "${slug}"`, { status: 404 });
   }
-  // Bingos running somewhere else right now, for the visitor who wanted that one
-  const others = bingos
-    .filter(event => isOpen(event) && event.id !== bingo?.event.id)
-    .map(event => ({ slug: event.slug, name: event.name }));
   // A draft is served too: the page shows its board under a "starts at" notice
   if (!bingo) {
-    return { bingo: null, unavailable, others, slug, viewer: null };
+    return { bingo: null, unavailable, slug, viewer: null };
   }
   // A visitor who came through a personal link or Discord sign-in
   const viewerId = await getParticipantId(request);
@@ -170,7 +161,6 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 
   return {
     unavailable: false,
-    others,
     slug,
     viewer,
     bingo: {
@@ -231,7 +221,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
     return data(
       {
         intent: 'submit',
-        errors: ['The screenshot is too large: 10 MB at most.'],
+        errors: ['Screenshots can be 10 MB at most.'],
       },
       { status: 413 },
     );
@@ -249,7 +239,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const discordId = await getParticipantId(request);
   if (!discordId) {
     return data(
-      { intent, errors: ['Sign in again to submit a drop.'] },
+      { intent, errors: ['Sign in again to submit.'] },
       { status: 401 },
     );
   }
@@ -260,19 +250,19 @@ export async function action({ request, params }: ActionFunctionArgs) {
   const problem =
     screenshot instanceof File
       ? screenshotProblem(screenshot) ?? (item ? null : 'Say what dropped.')
-      : 'Attach a screenshot of the drop.';
+      : 'Attach a screenshot.';
   if (problem || !(screenshot instanceof File)) {
     return data({ intent, errors: [problem] }, { status: 400 });
   }
   audit('participant.submit', { discordId, bingo: bingoRef(slug), tile });
   try {
-    const submitted = await submitBingoDrop(bingoRef(slug), discordId, {
+    await submitBingoDrop(bingoRef(slug), discordId, {
       tile,
       item,
       ...(note ? { note } : {}),
       screenshot,
     });
-    return { intent, errors: null, submitted: submitted.tile };
+    return { intent, errors: null, submitted: true };
   } catch (e) {
     return eventsApiFailure(e, intent);
   }
@@ -344,33 +334,16 @@ const gridStyle = (size: number) => ({
 });
 
 export default function BingoRoute() {
-  const { bingo, unavailable, others, slug, viewer } =
-    useLoaderData<typeof loader>();
+  const { bingo, unavailable, slug, viewer } = useLoaderData<typeof loader>();
   if (bingo) {
-    return (
-      <BingoBoards bingo={bingo} slug={slug} others={others} viewer={viewer} />
-    );
+    return <BingoBoards bingo={bingo} slug={slug} viewer={viewer} />;
   }
   if (unavailable) {
     return <BingoUnavailable />;
   }
   // No bingo of Sanguine's in the events service: the old page (external tool +
-  // its rules), under any bingo that is running elsewhere
-  return (
-    <>
-      {others.length > 0 && (
-        <Box className="mx-auto w-full max-w-[1500px] px-4 pt-3 sm:px-6">
-          <OtherBingos others={others} />
-        </Box>
-      )}
-      <LegacyBingoPage />
-    </>
-  );
-}
-
-interface IOtherBingo {
-  slug: string;
-  name: string;
+  // its rules)
+  return <LegacyBingoPage />;
 }
 
 /** The signed-in visitor: their name where one is known, and their team here if any. */
@@ -379,10 +352,7 @@ interface IViewer {
   teamId: string | null;
 }
 
-/**
- * Who the page thinks the visitor is, on a running bingo: how to sign in to
- * submit drops, or who they are signed in as and how to stop being them.
- */
+/** On a running bingo: how to sign in to submit drops, or who is signed in. */
 function ViewerBar({
   viewer,
   teams,
@@ -396,12 +366,12 @@ function ViewerBar({
     return (
       <Flex align="center" gap="3" wrap="wrap" className="mb-4">
         <Text size="3" className="text-gray-400">
-          On a team? Sign in to submit drops here: press{' '}
-          <span className="text-gray-100">Get my website link</span> in the
-          bingo&apos;s Discord server (or type{' '}
-          <span className="text-gray-100">/bingo web</span>), or
+          On a team? Sign in to submit drops.
         </Text>
-        <DiscordSignIn returnTo={bingoPath(slug)} />
+        <DiscordSignIn returnTo={bingoPath(slug)} size="sm" />
+        <Text size="2" className="text-gray-500">
+          or use Get my website link in the bingo&apos;s Discord
+        </Text>
       </Flex>
     );
   }
@@ -418,14 +388,12 @@ function ViewerBar({
         )}
         {team ? (
           <>
-            , playing for <span className="text-gray-100">{team.name}</span>.
-            Open a tile on your board to submit a drop.
+            {' '}
+            for <span className="text-gray-100">{team.name}</span>. Open a tile
+            to submit a drop.
           </>
         ) : (
-          <>
-            , but you are not on a team in this bingo. Join one in the
-            bingo&apos;s Discord server.
-          </>
+          <>, not on a team. Join one in the bingo&apos;s Discord.</>
         )}
       </Text>
       <Form method="post">
@@ -438,24 +406,29 @@ function ViewerBar({
   );
 }
 
+// The popover's text size (Radix size 2), so the form reads as part of it
+const dropTextClass = 'text-[length:var(--font-size-2)] leading-none';
+const dropFieldClass = `h-9 rounded-sm border-gray-700 bg-gray-900 px-2 text-gray-100 placeholder:text-gray-600 focus-visible:border-gray-400 focus-visible:ring-0 focus-visible:ring-offset-0 ${dropTextClass}`;
+
 /**
- * Submit a drop toward one tile, from its popover: what dropped, a screenshot,
- * an optional note. Posts to the page's action, which hands it to the events
- * service; staff approve it in Discord as they do one sent with /bingo submit.
+ * Submit a drop toward one tile, from its popover. Posts to the page's action;
+ * staff approve it in Discord as they do one sent with /bingo submit.
  */
 function SubmitDropForm({ tile }: { tile: IBingoTile }) {
   const fetcher = useFetcher<typeof action>();
   const formRef = useRef<HTMLFormElement>(null);
-  const [fileProblem, setFileProblem] = useState<string | null>(null);
+  const fileId = useId();
+  const [file, setFile] = useState<{ name: string; problem: string | null }>();
   const busy = fetcher.state !== 'idle';
   const result = fetcher.state === 'idle' ? fetcher.data : undefined;
-  const submitted =
-    result && 'submitted' in result ? result.submitted : undefined;
+  const submitted = !!result && 'submitted' in result;
+  const problem = file?.problem ?? result?.errors?.[0];
 
   // A drop that went through leaves an empty form for the next one
   useEffect(() => {
     if (submitted) {
       formRef.current?.reset();
+      setFile(undefined);
     }
   }, [submitted]);
 
@@ -464,11 +437,11 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
       ref={formRef}
       method="post"
       encType="multipart/form-data"
-      className="mt-1 flex flex-col gap-2 border-t border-gray-800 pt-2"
+      className="mt-1 flex w-72 flex-col gap-1.5 border-t border-gray-800 pt-2"
     >
       <input type="hidden" name="intent" value="submit" />
       <input type="hidden" name="tile" value={tile.id} />
-      <Text size="2" className="text-osrs-orange">
+      <Text size="1" className="text-gray-600">
         Submit a drop
       </Text>
       <Input
@@ -477,63 +450,66 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
         maxLength={100}
         placeholder="What dropped"
         aria-label="What dropped"
-      />
-      <input
-        type="file"
-        name="screenshot"
-        required
-        accept={SCREENSHOT_TYPES.join(',')}
-        aria-label="Screenshot of the drop"
-        className="text-sm text-gray-300"
-        // Said here rather than after a 10 MB upload
-        onChange={event => {
-          const file = event.currentTarget.files?.[0];
-          setFileProblem(file ? screenshotProblem(file) : null);
-        }}
+        className={dropFieldClass}
       />
       <Input
         name="note"
         maxLength={500}
-        placeholder="Note for the approvers (optional)"
-        aria-label="Note for the approvers"
+        placeholder="Note (optional)"
+        aria-label="Note"
+        className={dropFieldClass}
       />
-      {(fileProblem ?? result?.errors?.[0]) && (
-        <Text size="2" className="text-red-400">
-          {fileProblem ?? result?.errors?.[0]}
+      <Flex align="center" gap="2">
+        {/* The native control stays for the keyboard and the form; the label is what shows */}
+        <input
+          id={fileId}
+          type="file"
+          name="screenshot"
+          required
+          accept={SCREENSHOT_TYPES.join(',')}
+          className="peer sr-only"
+          // Said here rather than after a 10 MB upload
+          onChange={event => {
+            const picked = event.currentTarget.files?.[0];
+            setFile(
+              picked && {
+                name: picked.name,
+                problem: screenshotProblem(picked),
+              },
+            );
+          }}
+        />
+        <label
+          htmlFor={fileId}
+          className={`shrink-0 cursor-pointer rounded-sm border border-gray-600 bg-gray-800 px-2.5 py-1.5 text-gray-100 transition-colors hover:border-gray-400 hover:bg-gray-700 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-gray-400 ${dropTextClass}`}
+        >
+          Screenshot
+        </label>
+        <Text
+          size="2"
+          className={`min-w-0 truncate ${file ? 'text-gray-300' : 'text-gray-600'}`}
+        >
+          {file?.name ?? 'none chosen'}
         </Text>
-      )}
-      {submitted && (
-        <Text size="2" className="text-green-400">
-          Submitted {submitted} for approval.
+      </Flex>
+      {(problem || submitted) && (
+        <Text
+          size="2"
+          className={problem ? 'text-sanguine-bright' : 'text-green-400'}
+        >
+          {problem ?? 'Sent for approval.'}
         </Text>
       )}
       <Button
         variant="primary"
         type="submit"
         loading={busy}
-        disabled={busy || fileProblem !== null}
-        className="w-fit"
+        disabled={!!file?.problem}
+        className={`self-end px-3 py-1.5 ${dropTextClass}`}
       >
-        {busy ? 'Sending…' : 'Submit'}
+        Submit
       </Button>
     </fetcher.Form>
-  );
-}
-
-/** Bingos open somewhere else right now: a visitor may be after one of those. */
-function OtherBingos({ others }: { others: IOtherBingo[] }) {
-  return (
-    <Text as="p" size="3" className="mb-4 text-gray-400">
-      Also running:{' '}
-      {others.map((other, i) => (
-        <span key={other.slug}>
-          {i > 0 && ', '}
-          <Link to={bingoPath(other.slug)} className={proseLinkClass}>
-            {other.name}
-          </Link>
-        </span>
-      ))}
-    </Text>
   );
 }
 
@@ -674,7 +650,6 @@ const NO_TEAM: ITeamView = {
 function BingoBoards({
   bingo,
   slug,
-  others,
   viewer,
 }: {
   bingo: {
@@ -684,7 +659,6 @@ function BingoBoards({
   };
   /** Absent on /bingo, Sanguine's own */
   slug?: string;
-  others: IOtherBingo[];
   viewer: IViewer | null;
 }) {
   const { event, board, teams } = bingo;
@@ -754,8 +728,6 @@ function BingoBoards({
           {leaderLine && <span className="text-gray-100">{leaderLine}</span>}
         </span>
       </PageHeader>
-
-      {others.length > 0 && <OtherBingos others={others} />}
 
       {isRunning && <ViewerBar viewer={viewer} teams={teams} slug={slug} />}
 
@@ -1307,7 +1279,11 @@ function TeamTile({
           />
         </button>
       </Popover.Trigger>
-      <Popover.Content size="1" className="max-w-80">
+      <Popover.Content
+        size="1"
+        // Never taller than the room the screen has: the form stays reachable
+        className="max-h-[var(--radix-popover-content-available-height)] max-w-80 overflow-y-auto"
+      >
         <Flex direction="column" gap="1">
           <Text size="1" className="text-gray-600">
             #{tile.index + 1}

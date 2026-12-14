@@ -33,6 +33,10 @@ export const publicBingoEvent = ({
   plannedStart,
 });
 
+/** A bingo that has not ended: a draft, or one that is running. */
+export const isOpenBingo = ({ status }: { status: string }): boolean =>
+  status === 'DRAFT' || status === 'ACTIVE';
+
 /** The team a signed-in visitor plays for, or null: they are on no roster here. */
 export const viewerTeam = <T extends { memberDiscordIds: string[] }>(
   standings: T[],
@@ -56,13 +60,13 @@ export const screenshotProblem = (file: {
   type: string;
 }): string | null => {
   if (file.size === 0) {
-    return 'Attach a screenshot of the drop.';
+    return 'Attach a screenshot.';
   }
   if (!SCREENSHOT_TYPES.includes(file.type)) {
-    return 'The screenshot must be a PNG, JPEG, WebP or GIF image.';
+    return 'The screenshot must be a PNG, JPEG, WebP or GIF.';
   }
   return file.size > MAX_SCREENSHOT_BYTES
-    ? 'The screenshot is too large: 10 MB at most.'
+    ? 'Screenshots can be 10 MB at most.'
     : null;
 };
 

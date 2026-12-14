@@ -44,6 +44,7 @@ import {
   IGuildTextChannel,
 } from '~/services/discord-admin-service.server';
 import { adminBingoPath, bingoPath, bingoRef } from '~/utils/bingo-ref';
+import { isOpenBingo } from '~/utils/bingo-view';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
   parseMemberIds,
@@ -98,9 +99,6 @@ export const meta: MetaFunction = () => [{ title: 'Bingo | Events Admin' }];
 
 export const shouldRevalidate = revalidateAfterFailedActions;
 
-const isOpen = (status: IAdminBingo['event']['status']) =>
-  status === 'DRAFT' || status === 'ACTIVE';
-
 /**
  * /admin/bingo/<slug> manages that bingo. /admin/bingo is one server's bingo
  * desk: its open bingo, or the form to create one. The server is Sanguine's own
@@ -120,14 +118,14 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       throw new Response(`No bingo at "${slug}"`, { status: 404 });
     }
     // An ended or cancelled bingo has nothing left to manage
-    if (named && !isOpen(named.event.status)) {
+    if (named && !isOpenBingo(named.event)) {
       throw redirect('/admin');
     }
     // Another server's open bingo lives at its own address
     const elsewhere =
       !slug && guildId !== HOME_GUILD_ID
         ? (await getAdminBingos()).find(
-            event => event.guildId === guildId && isOpen(event.status),
+            event => event.guildId === guildId && isOpenBingo(event),
           )
         : undefined;
     if (elsewhere) {
