@@ -4,7 +4,7 @@ import { TeamToken } from '~/components/TeamToken';
 import { newBingoDrops } from '~/utils/bingo-view';
 
 /** How long the notice stays up; hovering or focusing it holds it */
-const SHOWN_MS = 8_000;
+const SHOWN_MS = 12_000;
 /** A refresh after a long time away can bring many: name this many, count the rest */
 const MAX_NAMED = 3;
 
