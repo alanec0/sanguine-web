@@ -18,8 +18,9 @@ Sentry.init({
   tracesSampleRate: 1,
 });
 
+// Sentry is off outside a production build, where the terminal gets the error
 const reportToSentry = Sentry.createSentryHandleError({
-  logErrors: false,
+  logErrors: !import.meta.env.PROD,
 });
 
 // A URL with no matching route (scanner probes, hashed assets from a tab opened

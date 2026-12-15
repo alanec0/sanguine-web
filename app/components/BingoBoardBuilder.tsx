@@ -1,6 +1,7 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Box, Flex, Text } from '@radix-ui/themes';
 import { Button } from '~/components/button';
+import { fieldClass } from '~/components/EventAdminForms';
 import { Input } from '~/components/input';
 import { Label } from '~/components/label';
 import { TileArt } from '~/components/TileArt';
@@ -65,6 +66,7 @@ export function BingoBoardBuilder({
   children,
 }: IBingoBoardBuilderProps) {
   const [selected, setSelected] = useState<number | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
 
   // A resize can leave the selection pointing past the end of the grid
   const selectedIndex =
@@ -87,6 +89,7 @@ export function BingoBoardBuilder({
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_28rem]">
       <Box className="overflow-x-auto">
         <div
+          ref={gridRef}
           className="grid max-w-3xl gap-1 lg:max-w-none"
           style={{
             gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
@@ -109,7 +112,8 @@ export function BingoBoardBuilder({
         </div>
       </Box>
 
-      <Box className="border-t-2 border-t-sanguine-red bg-sanguine-red/[0.04] p-3 lg:sticky lg:top-4">
+      {/* Sticks clear of the fixed navbar, as the infobox does */}
+      <Box className="border-t-2 border-t-sanguine-red bg-sanguine-red/[0.04] p-3 lg:sticky lg:top-[89px]">
         {selectedTile && selectedIndex !== null ? (
           <>
             <Flex align="center" justify="between" gap="3" wrap="wrap">
@@ -158,7 +162,15 @@ export function BingoBoardBuilder({
                 >
                   Clear tile
                 </Button>
-                <Button type="button" onClick={() => setSelected(null)}>
+                <Button
+                  type="button"
+                  onClick={() => {
+                    // The button goes with the editor: focus returns to the tile
+                    const cells = gridRef.current?.querySelectorAll('button');
+                    cells?.[selectedIndex]?.focus();
+                    setSelected(null);
+                  }}
+                >
                   Done
                 </Button>
               </Flex>
@@ -169,7 +181,7 @@ export function BingoBoardBuilder({
               </Text>
             )}
             <Flex mt="3" direction="column" gap="3">
-              <div className="flex flex-col gap-1.5">
+              <div className={fieldClass}>
                 <Label className="text-lg" htmlFor="bingoTileName">
                   Tile name
                 </Label>
@@ -184,7 +196,7 @@ export function BingoBoardBuilder({
                   maxLength={100}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className={fieldClass}>
                 <Label className="text-lg" htmlFor="bingoTileDescription">
                   Description (optional)
                 </Label>
@@ -201,7 +213,7 @@ export function BingoBoardBuilder({
                   maxLength={500}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
+              <div className={fieldClass}>
                 <Label className="text-lg" htmlFor="bingoTileImage">
                   Image (optional)
                 </Label>
@@ -355,7 +367,7 @@ export function BingoLineBonusFields({
     (_, t) => lineBonuses[t] ?? lineBonuses.at(-1) ?? 0,
   );
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className={fieldClass}>
       <Label className="text-lg" htmlFor="bingoBonus1">
         Bingo bonus (full row, column, or diagonal)
       </Label>

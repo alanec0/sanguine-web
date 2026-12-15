@@ -109,14 +109,25 @@ const isOpen = ({ event }: IAdminBingo) =>
 const homeBingo = (): IAdminBingo | null =>
   mockBingos().find(({ event }) => !event.rosterFromRoles) ?? null;
 
+// Each board save moves the version on, as the events service does, so the
+// editor re-seeds and says it saved (the fixture's tiles themselves stay put)
+let boardSaves = 0;
+const atSavedVersion = (bingo: IAdminBingo | null): IAdminBingo | null =>
+  bingo && {
+    ...bingo,
+    board: { ...bingo.board, version: bingo.board.version + boardSaves },
+  };
+
 export const getAdminBingo = async (
   ref: string = HOME_BINGO_REF,
 ): Promise<IAdminBingo | null> => {
   if (ref !== HOME_BINGO_REF) {
-    return mockBingos().find(({ event }) => event.slug === ref) ?? null;
+    return atSavedVersion(
+      mockBingos().find(({ event }) => event.slug === ref) ?? null,
+    );
   }
   const home = homeBingo();
-  return home && isOpen(home) ? home : null;
+  return atSavedVersion(home && isOpen(home) ? home : null);
 };
 
 export const getAdminBingos = async (): Promise<IAdminBingoEvent[]> =>
@@ -138,8 +149,10 @@ export const setUpEventServer = () =>
       (name, i) => ({ name, id: `21000000000000001${i}`, created: i > 0 }),
     ),
   });
-export const updateBingoBoard = () =>
-  ok({ size: 5, tileCount: 25, version: 4 });
+export const updateBingoBoard = () => {
+  boardSaves += 1;
+  return ok({ size: 5, tileCount: 25, version: 3 + boardSaves });
+};
 export const updateBingoSettings = () =>
   ok({
     name: mockAdminBingo.event.name,

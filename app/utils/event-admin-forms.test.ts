@@ -4,6 +4,7 @@ import {
   mentionedMemberIds,
   nameMemberMentions,
   CLEARED_DATE,
+  isTabChange,
   parseEndDate,
   parseBingoPage,
   parseCompetitionId,
@@ -251,5 +252,53 @@ describe('revalidateAfterFailedActions', () => {
     expect(revalidateAfterFailedActions(args(200, true))).toBe(true);
     expect(revalidateAfterFailedActions(args(undefined, false))).toBe(false);
     expect(revalidateAfterFailedActions(args(undefined, true))).toBe(true);
+  });
+});
+
+describe('isTabChange', () => {
+  const args = (
+    from: string,
+    to: string,
+    formMethod?: 'POST',
+  ): Parameters<typeof isTabChange>[0] => ({
+    currentUrl: new URL(from, 'http://localhost'),
+    currentParams: {},
+    nextUrl: new URL(to, 'http://localhost'),
+    nextParams: {},
+    formMethod,
+    defaultShouldRevalidate: true,
+  });
+
+  it('is a move between tabs of one page', () => {
+    expect(
+      isTabChange(args('/admin/bingo/a', '/admin/bingo/a?tab=board')),
+    ).toBe(true);
+    expect(
+      isTabChange(
+        args(
+          '/admin/bingo?guild=1&tab=teams',
+          '/admin/bingo?guild=1&tab=board',
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('is not a reload, another page, another server or a form post', () => {
+    expect(
+      isTabChange(args('/admin/bingo/a?tab=board', '/admin/bingo/a?tab=board')),
+    ).toBe(false);
+    expect(
+      isTabChange(args('/admin/bingo/a?tab=board', '/admin/bingo/b?tab=teams')),
+    ).toBe(false);
+    expect(
+      isTabChange(
+        args('/admin/bingo?guild=1', '/admin/bingo?guild=2&tab=board'),
+      ),
+    ).toBe(false);
+    expect(
+      isTabChange(
+        args('/admin/bingo/a?tab=board', '/admin/bingo/a?tab=teams', 'POST'),
+      ),
+    ).toBe(false);
   });
 });

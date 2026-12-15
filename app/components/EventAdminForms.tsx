@@ -367,18 +367,18 @@ export function EventSettingsForm({
               />
             )}
             {autoEnd !== undefined && (
-              <OnOffField
-                name="autoEnd"
-                label="End by itself at the end time"
-                defaultChecked={autoEnd}
-              />
-            )}
-            {autoEnd !== undefined && (
-              <Text as="p" size="2" className="max-w-3xl text-gray-500">
-                Ending by itself: at the end time no more drops are taken, and
-                it closes with its final standings once staff have approved or
-                rejected the ones still waiting.
-              </Text>
+              <>
+                <OnOffField
+                  name="autoEnd"
+                  label="End by itself at the end time"
+                  defaultChecked={autoEnd}
+                />
+                <Text as="p" size="2" className="max-w-3xl text-gray-500">
+                  Ending by itself: at the end time no more drops are taken, and
+                  it closes with its final standings once staff have approved or
+                  rejected the ones still waiting.
+                </Text>
+              </>
             )}
           </Flex>
         )}

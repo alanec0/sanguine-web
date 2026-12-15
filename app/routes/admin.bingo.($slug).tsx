@@ -2,6 +2,7 @@ import {
   ActionFunctionArgs,
   LoaderFunctionArgs,
   MetaFunction,
+  ShouldRevalidateFunction,
   Form,
   Link,
   useActionData,
@@ -13,7 +14,7 @@ import {
   redirect,
 } from 'react-router';
 
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import dayjs from '~/utils/dayjs';
 import { Box, Flex, Select, Table, Tabs, Text } from '@radix-ui/themes';
@@ -66,6 +67,8 @@ import {
 } from '~/utils/bingo-teams';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
+  EVENT_DATE_FORMAT,
+  isTabChange,
   parseBingoPage,
   parseMemberIds,
   parseEndDate,
@@ -123,10 +126,13 @@ import {
   zebraStripeClass,
 } from '~/utils/styles';
 import { LocalDate } from '~/components/LocalDate';
+import { plural } from '~/utils/stats-format';
 
 export const meta: MetaFunction = () => [{ title: 'Bingo | Events Admin' }];
 
-export const shouldRevalidate = revalidateAfterFailedActions;
+// A tab is another view of the bingo already loaded
+export const shouldRevalidate: ShouldRevalidateFunction = args =>
+  !isTabChange(args) && revalidateAfterFailedActions(args);
 
 /**
  * /admin/bingo/<slug> manages that bingo. /admin/bingo is one server's bingo
@@ -587,16 +593,15 @@ const pts = (points: number) => `${points} pt${points === 1 ? '' : 's'}`;
 /**
  * The board under construction: grid size, tiles, and bingo bonuses, plus the
  * payload and the problems derived from them. `live` is a running bingo, where
- * the grid size is fixed and every tile needs a name.
+ * the grid size is fixed and every tile needs a name. `onEdit` hears each change.
  */
 const useBoardDraft = (
   initial: IBingoBoardInput,
-  { live }: { live: boolean },
+  { live, onEdit }: { live: boolean; onEdit?: () => void },
 ) => {
   const [size, setSize] = useState(initial.size);
   const [tiles, setTiles] = useState(initial.tiles);
   const [lineBonuses, setLineBonuses] = useState(initial.lineBonuses);
-  const [edited, setEdited] = useState(false);
 
   const tierCount = bingoTierCount(tiles);
   const board: IBingoBoardInput = {
@@ -619,7 +624,7 @@ const useBoardDraft = (
     }
     setTiles(resizeBingoTiles(tiles, size, nextSize));
     setSize(nextSize);
-    setEdited(true);
+    onEdit?.();
   };
 
   return {
@@ -627,14 +632,13 @@ const useBoardDraft = (
     tierCount,
     unnamed: unnamedBingoTiles(tiles),
     problems: bingoBoardProblems(board, { requireNames: live }),
-    edited,
     setTiles: (next: IBingoTileInput[]) => {
       setTiles(next);
-      setEdited(true);
+      onEdit?.();
     },
     setLineBonuses: (next: number[]) => {
       setLineBonuses(next);
-      setEdited(true);
+      onEdit?.();
     },
     resize,
   };
@@ -912,19 +916,37 @@ function CreateBingoForm({
   );
 }
 
-const DASHBOARD_TABS = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'teams', label: 'Teams' },
-  { key: 'board', label: 'Board' },
-  { key: 'rules', label: 'Rules and links' },
-  { key: 'settings', label: 'Settings' },
-] as const;
+const TAB_LABELS = {
+  overview: 'Overview',
+  teams: 'Teams',
+  board: 'Board',
+  rules: 'Rules and links',
+  settings: 'Settings',
+} as const;
 
-type DashboardTab = (typeof DASHBOARD_TABS)[number]['key'];
+type DashboardTab = keyof typeof TAB_LABELS;
 
-const EVENT_DATE_FORMAT = 'ddd MMM D, YYYY [at] h:mm A';
+const DASHBOARD_TABS = Object.keys(TAB_LABELS) as DashboardTab[];
 
-const tabLinkClass = `${proseLinkClass} shrink-0 text-base`;
+/** A link to another tab of the dashboard. */
+function TabLink({
+  tab,
+  children,
+}: {
+  tab: DashboardTab;
+  children: ReactNode;
+}) {
+  return (
+    <Link
+      to={`?tab=${tab}`}
+      replace
+      preventScrollReset
+      className={`${proseLinkClass} shrink-0 text-base`}
+    >
+      {children}
+    </Link>
+  );
+}
 
 function BingoDashboard({
   bingo,
@@ -944,12 +966,14 @@ function BingoDashboard({
 }) {
   const actionData = useActionData<typeof action>();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [boardEdited, setBoardEdited] = useState(false);
   const { event, board, standings } = bingo;
+  // The board version holding unsaved edits: a save moves the version on
+  const [editedVersion, setEditedVersion] = useState<number | null>(null);
+  const boardEdited = editedVersion === board.version;
   const draft = event.status === 'DRAFT';
-  const tab: DashboardTab =
-    DASHBOARD_TABS.find(option => option.key === searchParams.get('tab'))
-      ?.key ?? 'overview';
+  const running = event.status === 'ACTIVE';
+  const tab =
+    DASHBOARD_TABS.find(key => key === searchParams.get('tab')) ?? 'overview';
   // The tab is part of the address, so a save or a reload comes back to it
   const openTab = (next: string) =>
     setSearchParams(
@@ -1037,14 +1061,10 @@ function BingoDashboard({
           size="2"
           className="mb-5 flex-wrap border-b border-gray-700 shadow-none"
         >
-          {DASHBOARD_TABS.map(option => (
-            <Tabs.Trigger
-              key={option.key}
-              value={option.key}
-              className={tabTriggerClass}
-            >
-              {option.label}
-              {tabSuffix[option.key]}
+          {DASHBOARD_TABS.map(key => (
+            <Tabs.Trigger key={key} value={key} className={tabTriggerClass}>
+              {TAB_LABELS[key]}
+              {tabSuffix[key]}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
@@ -1057,11 +1077,11 @@ function BingoDashboard({
               <StartChecklist
                 bingo={bingo}
                 hasRealEnd={hasRealEnd}
-                onOpen={openTab}
+                errors={errorsOf('start', 'reveal')}
               />
             )}
             {standings.length > 0 && !draft && (
-              <StandingsSummary bingo={bingo} onOpen={openTab} />
+              <StandingsSummary bingo={bingo} colorByTeamId={colorByTeamId} />
             )}
             <BingoFacts
               bingo={bingo}
@@ -1084,7 +1104,7 @@ function BingoDashboard({
                   standing={standing}
                   color={colorByTeamId[standing.teamId]}
                   board={board}
-                  running={event.status === 'ACTIVE'}
+                  running={running}
                   roles={roles}
                   members={members}
                   fromRoles={event.rosterFromRoles}
@@ -1109,10 +1129,12 @@ function BingoDashboard({
           <EditBoardSection
             key={board.version}
             board={board}
-            live={event.status === 'ACTIVE'}
+            live={running}
             lockedTileIds={bingoTilesInPlay(standings)}
+            edited={boardEdited}
+            onEdit={() => setEditedVersion(board.version)}
             saved={saved('updateboard')}
-            onEdited={setBoardEdited}
+            errors={errorsOf('updateboard')}
           />
         </Tabs.Content>
 
@@ -1177,13 +1199,12 @@ interface IStartStep {
 function StartChecklist({
   bingo,
   hasRealEnd,
-  onOpen,
+  errors,
 }: {
   bingo: IAdminBingo;
   hasRealEnd: boolean;
-  onOpen: (tab: DashboardTab) => void;
+  errors: string[] | null;
 }) {
-  const actionData = useActionData<typeof action>();
   const pendingIntent = usePendingIntent();
   const { event, board, standings } = bingo;
   const unnamed = unnamedBingoTiles(board.tiles);
@@ -1192,7 +1213,7 @@ function StartChecklist({
     {
       state: unnamed.length ? 'todo' : 'ready',
       text: unnamed.length
-        ? `${unnamed.length} tile${unnamed.length === 1 ? '' : 's'} still unnamed: ${unnamed
+        ? `${unnamed.length} ${plural(unnamed.length, 'tile')} still unnamed: ${unnamed
             .slice(0, 8)
             .map(n => `#${n}`)
             .join(', ')}${unnamed.length > 8 ? '…' : ''}`
@@ -1202,7 +1223,7 @@ function StartChecklist({
     {
       state: standings.length ? 'ready' : 'todo',
       text: standings.length
-        ? `${standings.length} team${standings.length === 1 ? '' : 's'}`
+        ? `${standings.length} ${plural(standings.length, 'team')}`
         : 'No teams yet',
       tab: 'teams',
     },
@@ -1269,13 +1290,7 @@ function StartChecklist({
           <Text size="3" className="min-w-0 flex-1 text-gray-200">
             {step.text}
           </Text>
-          <button
-            type="button"
-            className={tabLinkClass}
-            onClick={() => onOpen(step.tab)}
-          >
-            {DASHBOARD_TABS.find(option => option.key === step.tab)?.label} →
-          </button>
+          <TabLink tab={step.tab}>{TAB_LABELS[step.tab]} →</TabLink>
         </Flex>
       ))}
       <Form method="post" className="mt-3">
@@ -1332,9 +1347,7 @@ function StartChecklist({
           )}
         </Flex>
       </Form>
-      {actionData &&
-        ['start', 'reveal'].includes(actionData.intent) &&
-        actionData.errors && <ActionErrors errors={actionData.errors} />}
+      {errors && <ActionErrors errors={errors} />}
     </Box>
   );
 }
@@ -1389,7 +1402,7 @@ function BingoFacts({
       ) : (
         // A draft planned as a length: its stored dates are stale (pinned at
         // creation) until it starts, so show the plan, not the dates.
-        `${plannedDays} days after it starts`
+        `${plannedDays} ${plural(plannedDays, 'day')} after it starts`
       ),
     ],
     ['Approvals', channelName(bingo.channels.approvalsChannelId)],
@@ -1435,27 +1448,20 @@ function BingoFacts({
 /** Where every team stands, read only: managing them is the Teams tab. */
 function StandingsSummary({
   bingo,
-  onOpen,
+  colorByTeamId,
 }: {
   bingo: IAdminBingo;
-  onOpen: (tab: DashboardTab) => void;
+  colorByTeamId: Record<string, string>;
 }) {
   const { board, standings } = bingo;
-  const colorByTeamId = bingoTeamColors(standings);
   const headerClass = 'text-osrs-orange';
+  // A zero is dimmed, as in every table on the site
+  const count = (value: number) => (value ? 'text-gray-100' : 'text-gray-600');
   return (
     <Box>
       <SectionHeading
         title="Standings"
-        summary={
-          <button
-            type="button"
-            className={tabLinkClass}
-            onClick={() => onOpen('teams')}
-          >
-            Manage teams →
-          </button>
-        }
+        summary={<TabLink tab="teams">Manage teams →</TabLink>}
       />
       <Table.Root size="2" mt="1">
         <Table.Header>
@@ -1497,27 +1503,20 @@ function StandingsSummary({
                 </Flex>
               </Table.Cell>
               <Table.Cell justify="end">
-                <Text size="2" className="text-gray-100">
+                <Text size="2" className={count(standing.points)}>
                   {standing.points}
                 </Text>
               </Table.Cell>
               <Table.Cell justify="end" className="hidden sm:table-cell">
                 <Text size="2" className="whitespace-nowrap text-gray-400">
-                  <span className="text-gray-100">
+                  <span className={count(standing.completedTiles)}>
                     {standing.completedTiles}
                   </span>{' '}
                   / {board.tileCount}
                 </Text>
               </Table.Cell>
               <Table.Cell justify="end">
-                <Text
-                  size="2"
-                  className={
-                    standing.pendingSubmissions
-                      ? 'text-gray-100'
-                      : 'text-gray-600'
-                  }
-                >
+                <Text size="2" className={count(standing.pendingSubmissions)}>
                   {standing.pendingSubmissions}
                 </Text>
               </Table.Cell>
@@ -1528,6 +1527,15 @@ function StandingsSummary({
     </Box>
   );
 }
+
+/** What the Manage panel says once one of its forms went through */
+const TEAM_SAVED: Record<string, string> = {
+  editteam: 'Team saved.',
+  teamlook: 'Colour and picture saved.',
+  clearteamcolor: 'Back to the colour the site picked.',
+  removeteamicon: 'Picture removed.',
+  setprogress: 'Tile corrected.',
+};
 
 /**
  * One team: who it is and where it stands, with everything staff can do to it
@@ -1589,7 +1597,7 @@ function TeamRow({
               <span className="mr-2 text-gray-600">{standing.rank}.</span>
               {standing.name}
               {standing.roleId && (
-                <span className="ml-2 text-base text-osrs-orange">
+                <span className="ml-2 text-base text-gray-400">
                   @
                   {roles.find(role => role.id === standing.roleId)?.name ??
                     standing.roleId}
@@ -1608,7 +1616,7 @@ function TeamRow({
                   <span className="text-osrs-gold">
                     {standing.lines.length}
                   </span>{' '}
-                  bingo{standing.lines.length === 1 ? '' : 's'}
+                  {plural(standing.lines.length, 'bingo')}
                 </>
               )}
               {standing.pendingSubmissions > 0 && (
@@ -1651,9 +1659,9 @@ function TeamRow({
         <Box className="mt-3 border-t border-gray-800 pt-3">
           <Box className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
             <fetcher.Form method="post" className="flex flex-col gap-3">
-              <Text size="3" className="text-osrs-orange">
-                {fromRoles ? 'Name and role' : 'Name, members and role'}
-              </Text>
+              <SubsectionHeading
+                title={fromRoles ? 'Name and role' : 'Name, members and role'}
+              />
               <input type="hidden" name="intent" value="editteam" />
               <input type="hidden" name="team" value={standing.name} />
               <TeamEditFields
@@ -1677,6 +1685,9 @@ function TeamRow({
               </Button>
             </fetcher.Form>
             <TeamLookForm
+              // Fresh inputs once the look changes, so a picture or colour
+              // already dealt with is not sent again by the next save
+              key={`${standing.color}:${standing.iconVersion}`}
               fetcher={fetcher}
               standing={standing}
               color={color}
@@ -1685,9 +1696,7 @@ function TeamRow({
             />
             {running && (
               <Flex direction="column" gap="2">
-                <Text size="3" className="text-osrs-orange">
-                  Correct a tile
-                </Text>
+                <SubsectionHeading title="Correct a tile" />
                 <SetProgressForm
                   fetcher={fetcher}
                   standing={standing}
@@ -1712,9 +1721,7 @@ function TeamRow({
                   e.preventDefault();
               }}
             >
-              <Text size="3" className="text-osrs-orange">
-                Remove the team
-              </Text>
+              <SubsectionHeading title="Remove the team" />
               <input type="hidden" name="intent" value="removeteam" />
               <input type="hidden" name="team" value={standing.name} />
               <Button
@@ -1733,7 +1740,9 @@ function TeamRow({
           {fetcher.data?.errors && (
             <ActionErrors errors={fetcher.data.errors} />
           )}
-          <SavedNote show={!busy && !!fetcher.data && !fetcher.data.errors} />
+          <SavedNote show={!busy && !!fetcher.data && !fetcher.data.errors}>
+            {TEAM_SAVED[fetcher.data?.intent ?? '']}
+          </SavedNote>
         </Box>
       )}
     </Box>
@@ -1770,9 +1779,7 @@ function TeamLookForm({
     >
       <input type="hidden" name="team" value={standing.name} />
       <input type="hidden" name="shownColor" value={shownColor} />
-      <Text size="3" className="text-osrs-orange">
-        Colour and picture
-      </Text>
+      <SubsectionHeading title="Colour and picture" />
       <Flex gap="4" wrap="wrap" align="end">
         <div className={fieldClass}>
           <Label htmlFor={colorId}>Colour</Label>
@@ -1848,11 +1855,7 @@ function TeamLookForm({
   );
 }
 
-/**
- * The staff override: pick a tile, set how many approved drops the team has on
- * it. Credits a drop the bot never saw, undoes a wrong approval, or clears the
- * tile (0). The events API announces the change in the bingo's channel.
- */
+/** The staff override: pick a tile, set how many approved drops the team has on it. */
 function SetProgressForm({
   fetcher,
   standing,
@@ -1928,19 +1931,22 @@ function EditBoardSection({
   board,
   live,
   lockedTileIds,
+  edited,
+  onEdit,
   saved,
-  onEdited,
+  errors,
 }: {
   board: IAdminBingo['board'];
   /** The bingo is ACTIVE: no resize, no unnamed tiles, in-play tiles can't be cleared */
   live: boolean;
   lockedTileIds: Set<string>;
+  /** The board holds edits that are not saved yet */
+  edited: boolean;
+  onEdit: () => void;
   /** The last save went through */
   saved: boolean;
-  /** Told whether the board holds edits that are not saved yet */
-  onEdited: (edited: boolean) => void;
+  errors: string[] | null;
 }) {
-  const actionData = useActionData<typeof action>();
   const { dropSources } = useLoaderData<typeof loader>();
   const submitting = usePendingIntent() === 'updateboard';
   const draft = useBoardDraft(
@@ -1949,68 +1955,62 @@ function EditBoardSection({
       lineBonuses: board.lineBonuses,
       tiles: toBingoTileInputs(board.tiles),
     },
-    { live },
+    { live, onEdit },
   );
-  const { edited } = draft;
-  useEffect(() => onEdited(edited), [edited, onEdited]);
 
   return (
-    <Box>
-      <Form method="post" className="flex flex-col gap-3">
-        <input type="hidden" name="intent" value="updateboard" />
-        <input type="hidden" name="board" value={JSON.stringify(draft.board)} />
-        {/* Version the board was loaded at — a concurrent save 409s instead of clobbering */}
-        <input type="hidden" name="version" value={board.version} />
-        <Flex align="center" justify="between" gap="3" wrap="wrap">
-          <BoardSummary board={draft.board} unnamed={draft.unnamed} />
-          <Flex align="center" gap="3" wrap="wrap">
-            {edited ? (
-              <Text size="3" className="text-osrs-gold">
-                Unsaved changes
+    <Form method="post" className="flex flex-col gap-3">
+      <input type="hidden" name="intent" value="updateboard" />
+      <input type="hidden" name="board" value={JSON.stringify(draft.board)} />
+      {/* Version the board was loaded at — a concurrent save 409s instead of clobbering */}
+      <input type="hidden" name="version" value={board.version} />
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <BoardSummary board={draft.board} unnamed={draft.unnamed} />
+        <Flex align="center" gap="3" wrap="wrap">
+          {edited ? (
+            <Text size="3" className="text-osrs-gold">
+              Unsaved changes
+            </Text>
+          ) : (
+            saved && (
+              <Text size="3" role="status" className="text-green-400">
+                Board saved.
               </Text>
-            ) : (
-              saved && (
-                <Text size="3" role="status" className="text-green-400">
-                  Board saved.
-                </Text>
-              )
-            )}
-            <Button
-              variant="primary"
-              type="submit"
-              loading={submitting}
-              disabled={draft.problems.length > 0}
-            >
-              {submitting ? 'Saving…' : 'Save board'}
-            </Button>
-          </Flex>
-        </Flex>
-        <Text as="p" size="3" className="text-gray-500">
-          {live
-            ? 'The bingo is running: every team is re-scored when you save. Tiles marked 📍 have drops approved or waiting, so they can be edited or moved but not cleared.'
-            : 'Change anything until the bingo starts. A draft can be saved with tiles still unnamed.'}
-        </Text>
-        {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
-        {actionData?.intent === 'updateboard' && actionData.errors && (
-          <ActionErrors errors={actionData.errors} />
-        )}
-        <BingoBoardBuilder
-          size={draft.board.size}
-          tiles={draft.board.tiles}
-          onChange={draft.setTiles}
-          lockedTileIds={live ? lockedTileIds : undefined}
-          dropSources={dropSources}
-        >
-          {!live && (
-            <BoardSizeSelect size={draft.board.size} onChange={draft.resize} />
+            )
           )}
-          <BingoLineBonusFields
-            tierCount={draft.tierCount}
-            lineBonuses={draft.board.lineBonuses}
-            onChange={draft.setLineBonuses}
-          />
-        </BingoBoardBuilder>
-      </Form>
-    </Box>
+          <Button
+            variant="primary"
+            type="submit"
+            loading={submitting}
+            disabled={draft.problems.length > 0}
+          >
+            {submitting ? 'Saving…' : 'Save board'}
+          </Button>
+        </Flex>
+      </Flex>
+      <Text as="p" size="3" className="text-gray-500">
+        {live
+          ? 'The bingo is running: every team is re-scored when you save. Tiles marked 📍 have drops approved or waiting, so they can be edited or moved but not cleared.'
+          : 'Change anything until the bingo starts. A draft can be saved with tiles still unnamed.'}
+      </Text>
+      {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
+      {errors && <ActionErrors errors={errors} />}
+      <BingoBoardBuilder
+        size={draft.board.size}
+        tiles={draft.board.tiles}
+        onChange={draft.setTiles}
+        lockedTileIds={live ? lockedTileIds : undefined}
+        dropSources={dropSources}
+      >
+        {!live && (
+          <BoardSizeSelect size={draft.board.size} onChange={draft.resize} />
+        )}
+        <BingoLineBonusFields
+          tierCount={draft.tierCount}
+          lineBonuses={draft.board.lineBonuses}
+          onChange={draft.setLineBonuses}
+        />
+      </BingoBoardBuilder>
+    </Form>
   );
 }

@@ -1,4 +1,7 @@
-import type { ShouldRevalidateFunction } from 'react-router';
+import type {
+  ShouldRevalidateFunction,
+  ShouldRevalidateFunctionArgs,
+} from 'react-router';
 import dayjs from '~/utils/dayjs';
 
 // Form-field parsing shared by the event admin screens (tile race, bingo).
@@ -210,3 +213,25 @@ export const revalidateAfterFailedActions: ShouldRevalidateFunction = ({
 }) =>
   (actionStatus !== undefined && actionStatus >= 400) ||
   defaultShouldRevalidate;
+
+const withoutTab = ({ pathname, search }: URL) => {
+  const params = new URLSearchParams(search);
+  params.delete('tab');
+  return `${pathname}?${params}`;
+};
+
+/**
+ * A navigation that changed ?tab= and nothing else: another view of what is
+ * already loaded, so a route's shouldRevalidate can skip its loader.
+ */
+export const isTabChange = ({
+  currentUrl,
+  nextUrl,
+  formMethod,
+}: ShouldRevalidateFunctionArgs): boolean =>
+  !formMethod &&
+  currentUrl.search !== nextUrl.search &&
+  withoutTab(currentUrl) === withoutTab(nextUrl);
+
+/** How the admin screens write an event's start and end. */
+export const EVENT_DATE_FORMAT = 'ddd MMM D, YYYY [at] h:mm A';
