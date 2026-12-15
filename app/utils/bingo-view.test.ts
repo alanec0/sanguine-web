@@ -3,6 +3,7 @@ import {
   bingoLeaderLine,
   bingoLineLabel,
   bingoTierByTile,
+  bingoTileQueueFull,
   bingoTileState,
   latestBingoDrops,
   publicBingoEvent,
@@ -13,6 +14,20 @@ import {
   startsInLabel,
   withAlpha,
 } from './bingo-view';
+
+describe('bingoTileQueueFull', () => {
+  it('is full once waiting drops cover what the tile has left', () => {
+    const tile = (progress: number, pendingSubmissions: number) => ({
+      progress,
+      pendingSubmissions,
+    });
+
+    expect(bingoTileQueueFull(tile(0, 1), 1)).toBe(true);
+    expect(bingoTileQueueFull(tile(3, 2), 5)).toBe(true);
+    expect(bingoTileQueueFull(tile(3, 1), 5)).toBe(false);
+    expect(bingoTileQueueFull(tile(0, 0), 1)).toBe(false);
+  });
+});
 
 describe('bingoTileState', () => {
   const tile = (

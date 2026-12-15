@@ -87,6 +87,17 @@ export const bingoTileState = (tile: {
   return tile.pendingSubmissions > 0 ? 'pending' : 'untouched';
 };
 
+/**
+ * A tile whose waiting drops would finish it if approved. The events service
+ * takes no more on it until staff approve or reject one.
+ */
+export const bingoTileQueueFull = (
+  tile: { progress: number; pendingSubmissions: number },
+  quantity: number,
+): boolean =>
+  tile.pendingSubmissions > 0 &&
+  tile.progress + tile.pendingSubmissions >= quantity;
+
 export const bingoLineLabel = (line: {
   kind: BingoLineKind;
   index: number;

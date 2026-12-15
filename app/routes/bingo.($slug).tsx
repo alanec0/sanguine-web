@@ -53,6 +53,7 @@ import {
   bingoLeaderLine,
   bingoLineLabel,
   bingoTierByTile,
+  bingoTileQueueFull,
   bingoTileState,
   isOpenBingo,
   latestBingoDrops,
@@ -583,7 +584,7 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
           name="item"
           required
           maxLength={100}
-          placeholder="What dropped"
+          placeholder="Type what dropped"
           aria-label="What dropped"
           className={dropFieldClass}
         />
@@ -1498,7 +1499,19 @@ function TeamTile({
               ))}
             </Flex>
           )}
-          {canSubmit && !standing.complete && <SubmitDropForm tile={tile} />}
+          {canSubmit &&
+            !standing.complete &&
+            (bingoTileQueueFull(standing, tile.quantity) ? (
+              <Text
+                size="1"
+                className="mt-1 w-72 border-t border-gray-800 pt-2 text-gray-400"
+              >
+                Waiting for approval. This tile takes no more drops until staff
+                approve or reject what your team sent.
+              </Text>
+            ) : (
+              <SubmitDropForm tile={tile} />
+            ))}
           {others.length > 0 && (
             <Flex
               direction="column"
