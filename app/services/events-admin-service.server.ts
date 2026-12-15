@@ -413,10 +413,14 @@ export const updateBingoBoard = (
     { method: 'PUT', actingUserId, body: input },
   );
 
-/** Update bingo settings: the end, a draft's planned start, and/or the Discord channels. */
+/**
+ * Update bingo settings: the end, a draft's planned start, whether a draft's
+ * board is on show, and/or the Discord channels.
+ */
 export const updateBingoSettings = (
   ref: string,
-  input: IUpdateRaceSettingsInput,
+  // boardRevealed: show a draft's board on the public page before the start
+  input: IUpdateRaceSettingsInput & { boardRevealed?: boolean },
   actingUserId: string,
 ) =>
   adminRequest<{

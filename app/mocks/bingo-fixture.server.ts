@@ -418,6 +418,8 @@ export const mockDraftAdminBingo: IAdminBingo = {
   },
   board: {
     ...mockAdminBingo.board,
+    // Hidden from the public page until staff reveal it: MOCK_BOARD_REVEALED=1
+    revealed: process.env.MOCK_BOARD_REVEALED === '1',
     tiles: tiles.map(tile =>
       tile.index >= 22 ? { ...tile, name: '', description: null } : tile,
     ),

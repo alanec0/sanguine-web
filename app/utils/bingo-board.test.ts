@@ -283,6 +283,21 @@ describe('bingoBoardProblems', () => {
     ]);
   });
 
+  it('names a tile whose item list is longer than the events API takes', () => {
+    const items = [...Array(501).keys()].map(i => ({ name: `Item ${i}` }));
+    const tiles = grid(3).map((tile, i) =>
+      i === 1
+        ? { ...tile, items }
+        : i === 2
+          ? { ...tile, items: items.slice(0, 500) }
+          : tile,
+    );
+
+    expect(bingoBoardProblems(board(tiles), { requireNames: false })).toEqual([
+      'Tile #2: lists 501 items, and a tile takes 500 at most. Use fewer sources or add exceptions.',
+    ]);
+  });
+
   it('checks the bonuses against the deepest tile', () => {
     expect(
       bingoBoardProblems(board(grid(3), [5, 10]), { requireNames: true }),

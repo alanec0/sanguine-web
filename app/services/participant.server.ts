@@ -1,6 +1,7 @@
 import * as process from 'process';
 import { createCookie } from 'react-router';
 import jwt from 'jsonwebtoken';
+import { RateLimiterMemory } from 'rate-limiter-flexible';
 
 /**
  * Who a visitor is on Discord, for taking part in a bingo (submitting drops).
@@ -26,17 +27,42 @@ const cookie = createCookie('__sanguine_player', {
   maxAge: 60 * 60 * 24 * 30,
 });
 
-/** The visitor's Discord id, or null when they have not come through either door. */
+export interface IParticipantLink {
+  discordId: string;
+  /** The bingo the link was issued for: it is good there and nowhere else */
+  eventId: string;
+}
+
+/**
+ * The visitor's Discord id on this bingo's pages, or null when they have not
+ * come through either door. Someone who came by personal link is known only on
+ * the bingo it was for, so the link's sign-in ends with that bingo; Discord
+ * sign-in is good on any.
+ */
 export const getParticipantId = async (
   request: Request,
+  eventId: string,
 ): Promise<string | null> => {
   const value: unknown = await cookie.parse(request.headers.get('Cookie'));
-  return typeof value === 'string' && DISCORD_ID.test(value) ? value : null;
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const { discordId, eventId: issuedFor } = value as Partial<IParticipantLink>;
+  return typeof discordId === 'string' &&
+    DISCORD_ID.test(discordId) &&
+    (issuedFor === undefined || issuedFor === eventId)
+    ? discordId
+    : null;
 };
 
-/** Set-Cookie value that signs the visitor in as this Discord account. */
-export const participantCookie = (discordId: string): Promise<string> =>
-  cookie.serialize(discordId);
+/**
+ * Set-Cookie value that signs the visitor in as this Discord account: on one
+ * bingo's pages when `eventId` is given (a personal link), on any otherwise.
+ */
+export const participantCookie = (
+  discordId: string,
+  eventId?: string,
+): Promise<string> => cookie.serialize({ discordId, eventId });
 
 /** Set-Cookie value that signs the visitor out. */
 export const clearedParticipantCookie = (): Promise<string> =>
@@ -44,15 +70,19 @@ export const clearedParticipantCookie = (): Promise<string> =>
 
 // What the events bot signs links for; a token minted for anything else is refused
 const LINK_AUDIENCE = 'sanguine-bingo';
+// The events bot issues no link under a shorter secret: one could be guessed
+const MIN_LINK_SECRET_LENGTH = 32;
 
 /**
- * The Discord id a personal link was issued to, or null. Every way a link can be
- * bad (expired, edited, signed with another secret, not a link at all) is the
- * same null: the visitor is told to get a new one and nothing else.
+ * Who a personal link was issued to and for which bingo, or null. Every way a
+ * link can be bad (expired, edited, signed with another secret, not a link at
+ * all) is the same null: the visitor is told to get a new one and nothing else.
  */
-export const verifyParticipantLink = (token: string): string | null => {
+export const verifyParticipantLink = (
+  token: string,
+): IParticipantLink | null => {
   const secret = process.env.PARTICIPANT_LINK_SECRET;
-  if (!secret) {
+  if (!secret || secret.length < MIN_LINK_SECRET_LENGTH) {
     return null;
   }
   try {
@@ -62,10 +92,23 @@ export const verifyParticipantLink = (token: string): string | null => {
     });
     return typeof claims === 'object' &&
       typeof claims.sub === 'string' &&
-      DISCORD_ID.test(claims.sub)
-      ? claims.sub
+      DISCORD_ID.test(claims.sub) &&
+      typeof claims.evt === 'string' &&
+      claims.evt
+      ? { discordId: claims.sub, eventId: claims.evt }
       : null;
   } catch {
     return null;
   }
 };
+
+// Uploads one participant may send in ten minutes. Counted by Discord account,
+// never by address; a busy night of drops stays well under it.
+const uploads = new RateLimiterMemory({ points: 20, duration: 10 * 60 });
+
+/** Counts one upload against the participant; false once they are over the limit. */
+export const allowUpload = (discordId: string): Promise<boolean> =>
+  uploads.consume(discordId).then(
+    () => true,
+    () => false,
+  );

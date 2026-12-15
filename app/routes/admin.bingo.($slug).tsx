@@ -247,6 +247,15 @@ export async function action({ request, params }: ActionFunctionArgs) {
           );
         }
         const guildId = parseRoleId(formData.get('guildId')) ?? HOME_GUILD_ID;
+        if (
+          guildId !== HOME_GUILD_ID &&
+          !(await getBotGuilds()).some(guild => guild.id === guildId)
+        ) {
+          return data(
+            { intent, errors: ['Pick a server the bot is in.'] },
+            { status: 400 },
+          );
+        }
         const approverRoleId = parseRoleId(formData.get('approverRoleId'));
         const created = await createBingo(
           {
@@ -391,6 +400,13 @@ export async function action({ request, params }: ActionFunctionArgs) {
         }
         return { intent, errors: null };
       }
+      case 'reveal':
+        await updateBingoSettings(
+          ref,
+          { boardRevealed: formData.get('revealed') === '1' },
+          user.discordId,
+        );
+        return { intent, errors: null };
       case 'start':
         await startBingo(ref, user.discordId);
         return { intent, errors: null };
@@ -900,6 +916,33 @@ function BingoDashboard({
           </Form>
         )}
         {actionData?.intent === 'start' && actionData.errors && (
+          <ActionErrors errors={actionData.errors} />
+        )}
+        {event.status === 'DRAFT' && (
+          <Form method="post" className="mt-3">
+            <input type="hidden" name="intent" value="reveal" />
+            <input
+              type="hidden"
+              name="revealed"
+              value={board.revealed ? '0' : '1'}
+            />
+            <Flex align="center" gap="3" wrap="wrap">
+              <Button
+                type="submit"
+                disabled={submitting}
+                loading={pendingIntent === 'reveal'}
+              >
+                {board.revealed ? 'Hide the board' : 'Reveal the board'}
+              </Button>
+              <Text size="3" className="text-gray-500">
+                {board.revealed
+                  ? 'The public page shows the board.'
+                  : 'The public page shows no tiles until you reveal the board or start the bingo.'}
+              </Text>
+            </Flex>
+          </Form>
+        )}
+        {actionData?.intent === 'reveal' && actionData.errors && (
           <ActionErrors errors={actionData.errors} />
         )}
       </Box>

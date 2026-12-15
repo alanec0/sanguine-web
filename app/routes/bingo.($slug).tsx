@@ -6,7 +6,6 @@ import {
   Link,
   ShouldRevalidateFunction,
   data,
-  redirect,
   useFetcher,
   useLoaderData,
   useRevalidator,
@@ -29,10 +28,7 @@ import {
   submitBingoDrop,
 } from '~/services/events-admin-service.server';
 import { eventsApiFailure } from '~/services/event-admin.server';
-import {
-  clearedParticipantCookie,
-  getParticipantId,
-} from '~/services/participant.server';
+import { allowUpload, getParticipantId } from '~/services/participant.server';
 import { audit } from '~/services/audit.server';
 import { DiscordSignIn } from '~/components/DiscordSignIn';
 import { Button } from '~/components/button';
@@ -113,11 +109,14 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
   // shows: by slug the admin one also serves a cancelled bingo, which has no page.
   const named = await getAdminBingo(ref).catch(() => null);
   const openBingo = named && isOpenBingo(named.event) ? named : null;
+  // The admin read always has the tiles. A draft's board staff have not revealed
+  // comes from the public read instead, which holds them back.
+  const shownBingo = openBingo?.board.revealed === false ? null : openBingo;
   // "The events service has no bingo" and "the events service did not answer" are
   // different pages: the first is the old page, the second asks the visitor to wait.
   let unavailable = false;
   const bingo: IBingo | null =
-    openBingo ??
+    shownBingo ??
     (await getBingo(ref).catch(() => {
       unavailable = true;
       return null;
@@ -125,12 +124,13 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
   if (!bingo && slug && !unavailable) {
     throw new Response(`No bingo at "${slug}"`, { status: 404 });
   }
-  // A draft is served too: the page shows its board under a "starts at" notice
+  // A draft is served too: the page shows its board, once staff have revealed it,
+  // under a "starts at" notice
   if (!bingo) {
     return { bingo: null, unavailable, slug, viewer: null };
   }
   // A visitor who came through a personal link or Discord sign-in
-  const viewerId = await getParticipantId(request);
+  const viewerId = await getParticipantId(request, bingo.event.id);
   // An ended bingo is no longer the open one, but its final standings still say
   // who got each drop. By slug the admin read already has them; Sanguine's own
   // comes from the latest admin read, when that is the same event.
@@ -168,6 +168,8 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
       event: publicBingoEvent(bingo.event),
       board: {
         size: bingo.board.size,
+        // Absent from an events API that predates the switch, which shows every board
+        revealed: bingo.board.revealed !== false,
         tierCount: bingo.board.tierCount,
         lineBonuses: bingo.board.lineBonuses,
         maxPoints: bingo.board.maxPoints,
@@ -209,41 +211,44 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
 // Room for the form's other fields around the screenshot
 const MAX_SUBMIT_BYTES = MAX_SCREENSHOT_BYTES + 64 * 1024;
 
+const intent = 'submit';
+const refused = (error: string, status: number) =>
+  data({ intent, errors: [error] }, { status });
+
 /**
- * A signed-in participant submits a drop (`submit`), or signs out (`signout`).
- * Who they are comes from their cookie alone; the events API decides the rest
- * (their team, the tile, whether it can take another drop) and words any refusal.
+ * A signed-in participant submits a drop. The upload is held in memory on its
+ * way through, so everything that can refuse them is settled before it is read:
+ * who they are (their cookie alone), that they play in this bingo, how many
+ * uploads they have sent lately, and its size. The events API decides the rest
+ * (the tile, whether it can take another drop) and words any refusal.
  */
 export async function action({ request, params }: ActionFunctionArgs) {
-  const { slug } = params;
-  // Sized before it is read: the upload is held in memory on its way through
+  const ref = bingoRef(params.slug);
+  const read = await getAdminBingo(ref).then(
+    bingo => ({ bingo }),
+    (error: unknown) => ({ error }),
+  );
+  if ('error' in read) {
+    return eventsApiFailure(read.error, intent);
+  }
+  const { bingo } = read;
+  const discordId = bingo
+    ? await getParticipantId(request, bingo.event.id)
+    : null;
+  if (!bingo || !discordId) {
+    return refused('Sign in again to submit.', 401);
+  }
+  if (!viewerTeam(bingo.standings, discordId)) {
+    return refused('You are not on a team in this bingo.', 403);
+  }
+  if (!(await allowUpload(discordId))) {
+    return refused('Too many uploads. Try again in a few minutes.', 429);
+  }
   const length = Number(request.headers.get('Content-Length'));
   if (!Number.isFinite(length) || length <= 0 || length > MAX_SUBMIT_BYTES) {
-    return data(
-      {
-        intent: 'submit',
-        errors: ['Screenshots can be 10 MB at most.'],
-      },
-      { status: 413 },
-    );
+    return refused('Screenshots can be 10 MB at most.', 413);
   }
   const formData = await request.formData();
-  const intent = String(formData.get('intent'));
-  if (intent === 'signout') {
-    return redirect(bingoPath(slug), {
-      headers: { 'Set-Cookie': await clearedParticipantCookie() },
-    });
-  }
-  if (intent !== 'submit') {
-    return data({ intent, errors: ['Unknown action'] }, { status: 400 });
-  }
-  const discordId = await getParticipantId(request);
-  if (!discordId) {
-    return data(
-      { intent, errors: ['Sign in again to submit.'] },
-      { status: 401 },
-    );
-  }
   const screenshot = formData.get('screenshot');
   const tile = String(formData.get('tile') ?? '');
   const item = String(formData.get('item') ?? '').trim();
@@ -255,9 +260,13 @@ export async function action({ request, params }: ActionFunctionArgs) {
   if (problem || !(screenshot instanceof File)) {
     return data({ intent, errors: [problem] }, { status: 400 });
   }
-  audit('participant.submit', { discordId, bingo: bingoRef(slug), tile });
+  audit('participant.submit', {
+    discordId,
+    bingo: ref,
+    tile: tile.slice(0, 100),
+  });
   try {
-    await submitBingoDrop(bingoRef(slug), discordId, {
+    await submitBingoDrop(ref, discordId, {
       tile,
       item,
       ...(note ? { note } : {}),
@@ -269,12 +278,15 @@ export async function action({ request, params }: ActionFunctionArgs) {
   }
 }
 
-// Switching teams only changes ?team=, which needs no refetch
+// Switching teams only changes ?team=, which needs no refetch. A form post
+// (a drop, signing out) always does, whatever it did to the URL.
 export const shouldRevalidate: ShouldRevalidateFunction = ({
   currentUrl,
   nextUrl,
+  formMethod,
   defaultShouldRevalidate,
 }) =>
+  !formMethod &&
   currentUrl.pathname === nextUrl.pathname &&
   currentUrl.search !== nextUrl.search
     ? false
@@ -306,6 +318,8 @@ interface ITeamView
 
 interface IBoardView {
   size: number;
+  /** False on a draft whose board staff have not put on show: no tiles came */
+  revealed: boolean;
   tierCount: number;
   lineBonuses: number[];
   maxPoints: number;
@@ -397,8 +411,8 @@ function ViewerBar({
           <>, not on a team. Join one in the bingo&apos;s Discord.</>
         )}
       </Text>
-      <Form method="post">
-        <input type="hidden" name="intent" value="signout" />
+      <Form method="post" action="/participant/signout">
+        <input type="hidden" name="returnTo" value={bingoPath(slug)} />
         <button type="submit" className={proseLinkClass}>
           Sign out
         </button>
@@ -553,7 +567,6 @@ function SubmitDropForm({ tile }: { tile: IBingoTile }) {
       encType="multipart/form-data"
       className="mt-1 flex w-72 flex-col gap-1.5 border-t border-gray-800 pt-2"
     >
-      <input type="hidden" name="intent" value="submit" />
       <input type="hidden" name="tile" value={tile.id} />
       <Text size="1" className="text-gray-600">
         Submit a drop
@@ -889,14 +902,18 @@ function BingoBoards({
             )}
 
             <Box className="min-w-0 lg:order-1">
-              <TeamBoard
-                team={selected}
-                teams={teams}
-                board={board}
-                colorByTeamId={colorByTeamId}
-                preStart={isDraft}
-                canSubmit={isRunning && viewer?.teamId === selected.teamId}
-              />
+              {board.revealed ? (
+                <TeamBoard
+                  team={selected}
+                  teams={teams}
+                  board={board}
+                  colorByTeamId={colorByTeamId}
+                  preStart={isDraft}
+                  canSubmit={isRunning && viewer?.teamId === selected.teamId}
+                />
+              ) : (
+                <EmptyState>The board has not been revealed yet.</EmptyState>
+              )}
             </Box>
           </div>
 
@@ -1016,7 +1033,8 @@ function TeamCard({
       style={selected ? { borderColor: color } : undefined}
     >
       <div
-        className="grid w-24 shrink-0 gap-px self-start sm:w-28"
+        // Nothing to draw while the board is not revealed
+        className={`grid w-24 shrink-0 gap-px self-start sm:w-28 ${team.tiles.length === 0 ? 'hidden' : ''}`}
         style={gridStyle(board.size)}
         aria-hidden
       >

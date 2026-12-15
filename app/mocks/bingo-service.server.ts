@@ -13,15 +13,29 @@ import {
 // roles, drop submitters, the server, channel config, the board version).
 const toPublic = (bingo: IAdminBingo): IBingo => ({
   event: publicBingoEvent(bingo.event),
-  board: {
-    size: bingo.board.size,
-    tileCount: bingo.board.tileCount,
-    tierCount: bingo.board.tierCount,
-    lineBonuses: bingo.board.lineBonuses,
-    maxPoints: bingo.board.maxPoints,
-    tiles: bingo.board.tiles,
-    lines: bingo.board.lines,
-  },
+  // A draft's board staff have not revealed keeps its size and nothing else
+  board:
+    bingo.board.revealed === false
+      ? {
+          size: bingo.board.size,
+          tileCount: bingo.board.tileCount,
+          revealed: false,
+          tierCount: 0,
+          lineBonuses: [],
+          maxPoints: 0,
+          tiles: [],
+          lines: [],
+        }
+      : {
+          size: bingo.board.size,
+          tileCount: bingo.board.tileCount,
+          revealed: true,
+          tierCount: bingo.board.tierCount,
+          lineBonuses: bingo.board.lineBonuses,
+          maxPoints: bingo.board.maxPoints,
+          tiles: bingo.board.tiles,
+          lines: bingo.board.lines,
+        },
   standings: bingo.standings.map(standing => ({
     teamId: standing.teamId,
     name: standing.name,
@@ -32,7 +46,7 @@ const toPublic = (bingo: IAdminBingo): IBingo => ({
     completedTiles: standing.completedTiles,
     pendingSubmissions: standing.pendingSubmissions,
     lastProgressAt: standing.lastProgressAt,
-    tiles: standing.tiles,
+    tiles: bingo.board.revealed === false ? [] : standing.tiles,
     lines: standing.lines,
     approvedDrops: standing.approvedDrops.map(drop => ({
       tileId: drop.tileId,
@@ -46,7 +60,8 @@ const toPublic = (bingo: IAdminBingo): IBingo => ({
 });
 
 // Same switches as the admin mock: MOCK_EMPTY_BINGO=1 serves nothing,
-// MOCK_DRAFT_BINGO=1 a draft, MOCK_COMPLETED_BINGO=1 a finished bingo (which the
+// MOCK_DRAFT_BINGO=1 a draft (its board hidden from this read unless
+// MOCK_BOARD_REVEALED=1), MOCK_COMPLETED_BINGO=1 a finished bingo (which the
 // public endpoint keeps serving after the admin "open" read has gone quiet).
 const homeBingo = (): IAdminBingo | null => {
   if (process.env.MOCK_EMPTY_BINGO === '1') {

@@ -12,11 +12,13 @@ import { Container, Text } from '@radix-ui/themes';
 import { PageHeader } from '~/components/PageHeader';
 import { DiscordSignIn } from '~/components/DiscordSignIn';
 import { audit } from '~/services/audit.server';
+import { getBingo } from '~/services/bingo-service.server';
 import {
   participantCookie,
   verifyParticipantLink,
 } from '~/services/participant.server';
-import { bingoPath } from '~/utils/bingo-ref';
+import { bingoPath, bingoRef } from '~/utils/bingo-ref';
+import { isOpenBingo } from '~/utils/bingo-view';
 import { proseLinkClass } from '~/utils/styles';
 
 export const meta: MetaFunction = () => [
@@ -28,17 +30,28 @@ export const meta: MetaFunction = () => [
  * Where a personal link from the events bot lands: /bingo/<slug>/link#t=<token>.
  * The token is in the fragment, which a browser never sends, so it stays out of
  * request logs; the page posts it here, and a good one signs the visitor in.
+ * A link is good for the bingo it was issued for and only while that bingo is
+ * open, so ending a bingo ends every link (and every link's sign-in) with it.
  */
 export async function action({ request, params }: ActionFunctionArgs) {
   const token = String((await request.formData()).get('t') ?? '');
-  const discordId = verifyParticipantLink(token);
-  if (!discordId) {
+  const link = verifyParticipantLink(token);
+  const bingo = link
+    ? await getBingo(bingoRef(params.slug)).catch(() => null)
+    : null;
+  if (
+    !link ||
+    !bingo ||
+    bingo.event.id !== link.eventId ||
+    !isOpenBingo(bingo.event)
+  ) {
     // One answer for every bad link: nothing about why, or whose it was
     return data({ refused: true }, { status: 400 });
   }
+  const { discordId, eventId } = link;
   audit('participant.signin', { discordId, via: 'link', bingo: params.slug });
   return redirect(bingoPath(params.slug), {
-    headers: { 'Set-Cookie': await participantCookie(discordId) },
+    headers: { 'Set-Cookie': await participantCookie(discordId, eventId) },
   });
 }
 

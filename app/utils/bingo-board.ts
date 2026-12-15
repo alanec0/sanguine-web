@@ -209,6 +209,9 @@ export const lineBonusProblem = (
   return null;
 };
 
+/** The most items the events API takes on one tile's list. */
+export const MAX_BINGO_TILE_ITEMS = 500;
+
 /** 1-based numbers of the tiles still waiting for a name. */
 export const unnamedBingoTiles = (tiles: { name: string }[]): number[] =>
   tiles.flatMap((tile, index) => (tile.name.trim() ? [] : [index + 1]));
@@ -238,6 +241,14 @@ export const bingoBoardProblems = (
       const problem = tierProblem(tile.tiers);
       return problem ? [`Tile #${index + 1}: ${problem}`] : [];
     }),
+    // Several whole groups on one tile (all bosses, all raids, a clue tier) can pass it
+    ...board.tiles.flatMap((tile, index) =>
+      (tile.items?.length ?? 0) > MAX_BINGO_TILE_ITEMS
+        ? [
+            `Tile #${index + 1}: lists ${tile.items?.length} items, and a tile takes ${MAX_BINGO_TILE_ITEMS} at most. Use fewer sources or add exceptions.`,
+          ]
+        : [],
+    ),
     ...[
       lineBonusProblem(board.lineBonuses, bingoTierCount(board.tiles)),
     ].flatMap(problem => (problem ? [problem] : [])),

@@ -134,6 +134,11 @@ export interface IBingo {
   board: {
     /** The grid is size x size */
     size: number;
+    /**
+     * False on a draft whose board staff have not revealed: the public read then
+     * carries no tiles (the admin read always does). Absent from an older events API.
+     */
+    revealed?: boolean;
     tileCount: number;
     /** How many tiers the deepest tile has */
     tierCount: number;
