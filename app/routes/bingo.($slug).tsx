@@ -50,6 +50,7 @@ import {
   zebraStripeClass,
 } from '~/utils/styles';
 import { BINGO_TEAM_COLORS } from '~/utils/tile-race-teams';
+import { jumpToSection } from '~/utils/jump-to-section';
 import {
   bingoTeamColors,
   bingoTeamImages,
@@ -830,6 +831,7 @@ function BingoBoards({
     over: event.status === 'COMPLETED',
   });
   const latestDrops = latestBingoDrops(teams, 30);
+  const hasRules = !!event.rules || !!event.links?.length;
   // The bingo's own competition, or for Sanguine's the one in events-config
   const competitionId =
     event.womCompetitionId ?? (slug ? null : BINGO_COMPETITION_ID);
@@ -842,23 +844,40 @@ function BingoBoards({
           title={event.name}
           iconSrc="/sanguine_icon_small.png"
           action={
-            // Once the bingo is running the stats page is where to follow it,
-            // and it links on to the competition. A draft has nothing to tally
-            // yet, so it still points straight at the competition.
-            isDraft ? (
-              competitionId !== null && (
+            <Flex gap="2">
+              {hasRules && (
+                <a
+                  href="#rules"
+                  className={headerActionClass}
+                  onClick={click => {
+                    click.preventDefault();
+                    jumpToSection('rules');
+                  }}
+                >
+                  Rules ↓
+                </a>
+              )}
+              {/* Once the bingo is running the stats page is where to follow
+                  it, and it links on to the competition. A draft has nothing
+                  to tally yet, so it still points straight at the competition. */}
+              {isDraft ? (
+                competitionId !== null && (
+                  <Link
+                    to={`/events/${competitionId}`}
+                    className={headerActionClass}
+                  >
+                    Competition standings →
+                  </Link>
+                )
+              ) : (
                 <Link
-                  to={`/events/${competitionId}`}
+                  to={bingoPath(slug, 'stats')}
                   className={headerActionClass}
                 >
-                  Competition standings →
+                  Stats →
                 </Link>
-              )
-            ) : (
-              <Link to={bingoPath(slug, 'stats')} className={headerActionClass}>
-                Stats →
-              </Link>
-            )
+              )}
+            </Flex>
           }
         >
           <span className="flex flex-wrap gap-x-8 gap-y-1">
@@ -959,8 +978,9 @@ function BingoBoards({
               <YourDrops drops={viewer.drops} tiles={board.tiles} />
             )}
 
-            {(event.rules || !!event.links?.length) && (
-              <Box>
+            {hasRules && (
+              // The address to give anyone who asks for the rules: /bingo/<slug>#rules
+              <Box id="rules" className="scroll-mt-24">
                 <SectionHeading title="Rules" />
                 {event.rules && (
                   <Text
