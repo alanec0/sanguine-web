@@ -51,6 +51,33 @@ export const viewerTeam = <T extends { memberDiscordIds: string[] }>(
   standings.find(standing => standing.memberDiscordIds.includes(discordId)) ??
   null;
 
+/** One of the visitor's own drops, as their list shows it: nobody's id in it */
+export interface IViewerDrop {
+  tileIndex: number;
+  item: string | null;
+  note: string | null;
+  submittedAt: string;
+  status: 'WAITING' | 'APPROVED' | 'REJECTED';
+  reason: string | null;
+}
+
+/** The drops one player sent in, out of everything their team did; newest first. */
+export const viewerDrops = (
+  submissions: (IViewerDrop & { submittedByDiscordId: string })[],
+  discordId: string,
+): IViewerDrop[] =>
+  submissions
+    .filter(submission => submission.submittedByDiscordId === discordId)
+    .map(({ tileIndex, item, note, submittedAt, status, reason }) => ({
+      tileIndex,
+      item,
+      note,
+      submittedAt,
+      status,
+      reason,
+    }))
+    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+
 /** Screenshot types the events API takes, and the most it takes of one. */
 export const SCREENSHOT_TYPES = [
   'image/png',

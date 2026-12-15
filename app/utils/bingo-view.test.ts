@@ -9,6 +9,7 @@ import {
   newBingoDrops,
   publicBingoEvent,
   screenshotProblem,
+  viewerDrops,
   viewerTeam,
   bingoStars,
   bingoTierFills,
@@ -320,6 +321,41 @@ describe('publicBingoEvent', () => {
       fixedEnd: true,
       plannedStart: null,
     });
+  });
+});
+
+describe('viewerDrops', () => {
+  const sent = (
+    submittedByDiscordId: string,
+    submittedAt: string,
+    status: 'WAITING' | 'APPROVED' | 'REJECTED',
+    reason: string | null = null,
+  ) => ({
+    tileIndex: 3,
+    submittedByDiscordId,
+    item: 'Abyssal whip',
+    note: null,
+    submittedAt,
+    status,
+    resolvedAt: null,
+    reason,
+  });
+
+  it("keeps the visitor's own drops, newest first, and nobody's id", () => {
+    const drops = viewerDrops(
+      [
+        sent('1', '2026-08-12T10:00:00Z', 'APPROVED'),
+        sent('2', '2026-08-12T11:00:00Z', 'WAITING'),
+        sent('1', '2026-08-12T12:00:00Z', 'REJECTED', 'No passcode'),
+      ],
+      '1',
+    );
+
+    expect(drops.map(drop => [drop.status, drop.reason])).toEqual([
+      ['REJECTED', 'No passcode'],
+      ['APPROVED', null],
+    ]);
+    expect(JSON.stringify(drops)).not.toContain('submittedByDiscordId');
   });
 });
 

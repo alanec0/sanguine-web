@@ -304,6 +304,21 @@ const standing = (
       : null,
     tiles: tileStandings,
     lines: teamLines,
+    // What the first member sees under "Your drops": one of each outcome
+    submissions: (['WAITING', 'REJECTED', 'APPROVED'] as const).map(
+      (status, n) => ({
+        tileId: tileStandings[n].tileId,
+        tileIndex: tileStandings[n].tileIndex,
+        submittedByDiscordId: memberDiscordIds[0],
+        item: tileSeeds[n].drops?.[0] ?? null,
+        note: null,
+        submittedAt: `2026-08-1${9 - n}T17:45:00.000Z`,
+        status,
+        resolvedAt:
+          status === 'WAITING' ? null : `2026-08-1${9 - n}T18:00:00.000Z`,
+        reason: status === 'REJECTED' ? 'The passcode is not on screen.' : null,
+      }),
+    ),
     // One drop per approved count, a day apart, so the drop log has a shape
     approvedDrops: tileStandings.flatMap(t =>
       Array.from({ length: t.progress }, (_, drop) => {

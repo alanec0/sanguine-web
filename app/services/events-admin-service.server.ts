@@ -304,6 +304,19 @@ export interface IBingoApprovedDrop extends IBingoDrop {
   submittedByDiscordId: string;
 }
 
+/** A drop a player sent in and what became of it. Admin payload only. */
+export interface IBingoSubmission {
+  tileIndex: number;
+  submittedByDiscordId: string;
+  item: string | null;
+  note: string | null;
+  submittedAt: string;
+  status: 'WAITING' | 'APPROVED' | 'REJECTED';
+  resolvedAt: string | null;
+  /** Why staff rejected it, when they said */
+  reason: string | null;
+}
+
 /** Admin standings carry member rosters and drop submitters; the public payload doesn't. */
 export interface IAdminBingoStanding
   extends Omit<IBingoStanding, 'approvedDrops'> {
@@ -317,6 +330,8 @@ export interface IAdminBingoStanding
   /** Discord role announcements tag instead of pinging every member */
   roleId: string | null;
   approvedDrops: IBingoApprovedDrop[];
+  /** Every drop the team sent in, newest first. Absent on older API deploys. */
+  submissions?: IBingoSubmission[];
 }
 
 /** Where a bingo runs and who may approve: operational config, admin payload only. */

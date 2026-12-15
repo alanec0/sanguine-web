@@ -32,6 +32,7 @@ import { allowUpload, getParticipantId } from '~/services/participant.server';
 import { audit } from '~/services/audit.server';
 import { BingoDropToast } from '~/components/BingoDropToast';
 import { DiscordSignIn } from '~/components/DiscordSignIn';
+import { LocalDate } from '~/components/LocalDate';
 import { Button } from '~/components/button';
 import { Input } from '~/components/input';
 import { getBingoPeople } from '~/services/member-names.server';
@@ -57,11 +58,13 @@ import {
   bingoTileQueueFull,
   bingoTileState,
   isOpenBingo,
+  IViewerDrop,
   latestBingoDrops,
   MAX_SCREENSHOT_BYTES,
   publicBingoEvent,
   SCREENSHOT_TYPES,
   screenshotProblem,
+  viewerDrops,
   viewerTeam,
   bingoStars,
   bingoTierFills,
@@ -154,12 +157,15 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
       ...(viewerId ? [viewerId] : []),
     ]),
   ]);
-  // Their own name and team are all the page learns about them
+  // Their own name, team and drops are all the page learns about them
+  const viewerStanding = viewerId
+    ? viewerTeam(adminBingo?.standings ?? [], viewerId)
+    : null;
   const viewer = viewerId
     ? {
         name: nameByDiscordId[viewerId] ?? null,
-        teamId:
-          viewerTeam(adminBingo?.standings ?? [], viewerId)?.teamId ?? null,
+        teamId: viewerStanding?.teamId ?? null,
+        drops: viewerDrops(viewerStanding?.submissions ?? [], viewerId),
       }
     : null;
 
@@ -378,6 +384,8 @@ export default function BingoRoute() {
 interface IViewer {
   name: string | null;
   teamId: string | null;
+  /** Every drop they sent in on this bingo, newest first */
+  drops: IViewerDrop[];
 }
 
 /** On a running bingo: how to sign in to submit drops, or who is signed in. */
@@ -926,6 +934,10 @@ function BingoBoards({
             </Box>
           </div>
 
+          {!!viewer?.drops.length && (
+            <YourDrops drops={viewer.drops} tiles={board.tiles} />
+          )}
+
           {(event.rules || !!event.links?.length) && (
             <Box>
               <SectionHeading title="Rules" />
@@ -1047,6 +1059,105 @@ function BingoBoards({
         tiles={board.tiles}
         colorByTeamId={colorByTeamId}
       />
+    </Box>
+  );
+}
+
+// A long bingo is a lot of drops: the latest ones answer "what happened to mine?"
+const YOUR_DROPS_SHOWN = 20;
+
+/** The signed-in visitor's own drops and what staff made of each, newest first. */
+function YourDrops({
+  drops,
+  tiles,
+}: {
+  drops: IViewerDrop[];
+  tiles: IBingoTile[];
+}) {
+  const waiting = drops.filter(drop => drop.status === 'WAITING').length;
+  return (
+    <Box>
+      <SectionHeading
+        title="Your drops"
+        summary={
+          <Text size="3" className="text-gray-400">
+            {drops.length} sent
+            {waiting > 0 && (
+              <>
+                , <span className="text-gray-100">{waiting}</span> waiting
+              </>
+            )}
+          </Text>
+        }
+      />
+      <Table.Root size="2" mt="2">
+        <Table.Header>
+          <Table.Row>
+            <Table.ColumnHeaderCell className="text-osrs-orange">
+              Sent
+            </Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell className="text-osrs-orange">
+              Tile
+            </Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell className="hidden text-osrs-orange sm:table-cell">
+              Item
+            </Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell className="text-osrs-orange">
+              Status
+            </Table.ColumnHeaderCell>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {drops.slice(0, YOUR_DROPS_SHOWN).map((drop, i) => (
+            <Table.Row
+              key={`${drop.submittedAt}-${drop.tileIndex}-${i}`}
+              className={zebraStripeClass}
+            >
+              <Table.Cell>
+                <Text size="2" className="whitespace-nowrap text-gray-500">
+                  <LocalDate date={drop.submittedAt} format="MMM D" />
+                  {/* A phone has no room for the time beside the status */}
+                  <span className="hidden sm:inline">
+                    , <LocalDate date={drop.submittedAt} format="h:mm A" />
+                  </span>
+                </Text>
+              </Table.Cell>
+              <Table.Cell>
+                <Text size="2" className="text-gray-300">
+                  {tiles[drop.tileIndex]?.name || `Tile ${drop.tileIndex + 1}`}
+                </Text>
+              </Table.Cell>
+              <Table.Cell className="hidden sm:table-cell">
+                <Text size="2" className="text-gray-100">
+                  {drop.item ?? ''}
+                </Text>
+              </Table.Cell>
+              <Table.Cell>
+                {drop.status === 'WAITING' && (
+                  <Text size="2" className="text-gray-400">
+                    Waiting for approval
+                  </Text>
+                )}
+                {drop.status === 'APPROVED' && (
+                  <Text size="2" className="text-green-400">
+                    Approved
+                  </Text>
+                )}
+                {drop.status === 'REJECTED' && (
+                  <Text size="2" className="text-sanguine-bright">
+                    Rejected{drop.reason ? `: ${drop.reason}` : ''}
+                  </Text>
+                )}
+              </Table.Cell>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Root>
+      {drops.length > YOUR_DROPS_SHOWN && (
+        <Text as="p" size="2" className="mt-2 text-gray-500">
+          and {drops.length - YOUR_DROPS_SHOWN} earlier
+        </Text>
+      )}
     </Box>
   );
 }
