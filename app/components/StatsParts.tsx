@@ -35,13 +35,15 @@ export function MemberName({
 }) {
   if (memberId && memberName) {
     return (
-      <Link
-        to={`/users/${memberId}`}
-        className={`text-sm ${proseLinkClass}`}
-        onClick={onClick}
-      >
-        {memberName}
-      </Link>
+      <Text size="2" asChild>
+        <Link
+          to={`/users/${memberId}`}
+          className={proseLinkClass}
+          onClick={onClick}
+        >
+          {memberName}
+        </Link>
+      </Text>
     );
   }
   return (

@@ -46,6 +46,8 @@ import { TileArt } from '~/components/TileArt';
 import { TeamImagesProvider, TeamToken } from '~/components/TeamToken';
 import {
   headerActionClass,
+  PHONE_TABLE_SIZE,
+  personNameClass,
   proseLinkClass,
   zebraStripeClass,
 } from '~/utils/styles';
@@ -98,17 +100,21 @@ interface IDropView {
   approvedAt: string;
   /** Who got the drop, by name; resolved server-side (admin payload only) */
   submittedBy: string | null;
+  /** They are from another clan: their name is gray, where a member's is red */
+  submittedByGuest: boolean;
 }
 
 const toDropView = (
   drop: IBingoDrop,
-  submittedBy: string | null,
+  submittedBy: string | null = null,
+  submittedByGuest = false,
 ): IDropView => ({
   tileIndex: drop.tileIndex,
   item: drop.item ?? null,
   note: drop.note,
   approvedAt: drop.approvedAt,
   submittedBy,
+  submittedByGuest,
 });
 
 export async function loader({ params, request }: LoaderFunctionArgs) {
@@ -216,9 +222,10 @@ export async function loader({ params, request }: LoaderFunctionArgs) {
                 toDropView(
                   drop,
                   nameByDiscordId[drop.submittedByDiscordId] ?? null,
+                  guestIds.has(drop.submittedByDiscordId),
                 ),
               )
-            : standing.approvedDrops.map(drop => toDropView(drop, null)),
+            : standing.approvedDrops.map(drop => toDropView(drop)),
         };
       }),
     },
@@ -1014,7 +1021,7 @@ function BingoBoards({
                 {latestDrops.length === 0 ? (
                   <EmptyState>No drops yet.</EmptyState>
                 ) : (
-                  <Table.Root size="2" mt="2">
+                  <Table.Root size={PHONE_TABLE_SIZE} mt="2">
                     <Table.Header>
                       <Table.Row>
                         <Table.ColumnHeaderCell className="text-osrs-orange">
@@ -1026,7 +1033,7 @@ function BingoBoards({
                         <Table.ColumnHeaderCell className="text-osrs-orange">
                           Tile
                         </Table.ColumnHeaderCell>
-                        <Table.ColumnHeaderCell className="text-osrs-orange">
+                        <Table.ColumnHeaderCell className="hidden text-osrs-orange sm:table-cell">
                           Item
                         </Table.ColumnHeaderCell>
                         <Table.ColumnHeaderCell className="hidden text-osrs-orange sm:table-cell">
@@ -1072,14 +1079,18 @@ function BingoBoards({
                               {board.tiles[drop.tileIndex]?.name ??
                                 `Tile ${drop.tileIndex + 1}`}
                             </Text>
+                            <PhoneItem item={drop.item} />
                           </Table.Cell>
-                          <Table.Cell>
+                          <Table.Cell className="hidden sm:table-cell">
                             <Text size="2" className="text-gray-100">
                               {drop.item ?? ''}
                             </Text>
                           </Table.Cell>
                           <Table.Cell className="hidden sm:table-cell">
-                            <Text size="2" className="text-sanguine-bright">
+                            <Text
+                              size="2"
+                              className={personNameClass(drop.submittedByGuest)}
+                            >
                               {drop.submittedBy ?? ''}
                             </Text>
                           </Table.Cell>
@@ -1106,6 +1117,15 @@ function BingoBoards({
       </Box>
     </TeamImagesProvider>
   );
+}
+
+// A phone has no room for an Item column: the item goes under the tile it was for
+function PhoneItem({ item }: { item: string | null }) {
+  return item ? (
+    <Text as="div" size="2" className="text-gray-100 sm:hidden">
+      {item}
+    </Text>
+  ) : null;
 }
 
 // A long bingo is a lot of drops: the latest ones answer "what happened to mine?"
@@ -1141,7 +1161,7 @@ function YourDrops({
           </Text>
         }
       />
-      <Table.Root size="2" mt="2">
+      <Table.Root size={PHONE_TABLE_SIZE} mt="2">
         <Table.Header>
           <Table.Row>
             <Table.ColumnHeaderCell className="text-osrs-orange">
@@ -1177,6 +1197,7 @@ function YourDrops({
                 <Text size="2" className="text-gray-300">
                   {tiles[drop.tileIndex]?.name || `Tile ${drop.tileIndex + 1}`}
                 </Text>
+                <PhoneItem item={drop.item} />
               </Table.Cell>
               <Table.Cell className="hidden sm:table-cell">
                 <Text size="2" className="text-gray-100">
@@ -1348,9 +1369,10 @@ function TeamBoard({
           // A size container, so the grid below can read this width as 100cqw
           style={{
             containerType: 'inline-size',
-            // Scrolls sideways on a phone rather than shrinking the tiles
+            // A 5x5 fits a phone whole; a bigger board scrolls sideways there
+            // rather than shrinking its tiles any further
             maxWidth: `${board.size * 14}rem`,
-            minWidth: `${board.size * 4.5}rem`,
+            minWidth: `${board.size * BOARD_MIN_TILE_REM}rem`,
           }}
         >
           <div
@@ -1429,6 +1451,8 @@ function TeamBoard({
 const BOARD_SURROUND_REM = 21;
 // Rows never get shorter than this, even on a very short window
 const BOARD_MIN_ROW_REM = 5.5;
+// Nor a tile narrower than this: five across is a 360px phone, less the page's margins
+const BOARD_MIN_TILE_REM = 3.5;
 
 // A tile's fill only says started or complete; the bar along its bottom edge
 // carries the tiers.
@@ -1549,7 +1573,9 @@ function TeamTile({
           }}
         >
           {imageUrl && <TileArt src={imageUrl} />}
-          <span className="absolute left-1 top-0.5 text-[10px] text-gray-500 sm:text-xs xl:left-1.5 xl:top-1 xl:text-sm">
+          {/* A phone's tile has room for its name, its count and little else:
+              the number and the points are in the popover */}
+          <span className="absolute left-1 top-0.5 hidden text-xs text-gray-500 sm:inline xl:left-1.5 xl:top-1 xl:text-sm">
             {tile.index + 1}
           </span>
           <span className="absolute right-1 top-0.5 text-[10px] sm:text-xs xl:right-1.5 xl:top-1 xl:text-sm">
@@ -1567,11 +1593,11 @@ function TeamTile({
           </span>
           {/* relative lifts the label above the absolutely-positioned artwork */}
           <span
-            className={`relative text-xs leading-tight sm:text-sm xl:text-base xl:leading-tight ${state === 'untouched' ? 'text-gray-400' : 'text-gray-100'}`}
+            className={`relative mb-2.5 line-clamp-3 text-[11px] leading-[1.15] sm:mb-0 sm:line-clamp-none sm:text-sm sm:leading-tight xl:text-base xl:leading-tight ${state === 'untouched' ? 'text-gray-400' : 'text-gray-100'}`}
           >
             {tile.name}
           </span>
-          <span className="absolute bottom-1.5 left-1 text-[10px] sm:bottom-2 sm:text-xs xl:bottom-3 xl:left-1.5 xl:text-sm">
+          <span className="absolute bottom-2 left-1 hidden text-xs sm:inline xl:bottom-3 xl:left-1.5 xl:text-sm">
             <span
               className={
                 standing.points > 0 ? 'text-gray-100' : 'text-gray-600'
@@ -1604,10 +1630,11 @@ function TeamTile({
                 </svg>
               </span>
             ) : tile.quantity > 1 ? (
+              // Backed like the tick on a phone, where a long name reaches it
               <span
-                className={
+                className={`rounded-[1px] bg-[#111113]/80 px-0.5 sm:bg-transparent sm:px-0 ${
                   standing.progress > 0 ? 'text-osrs-gold' : 'text-gray-600'
-                }
+                }`}
               >
                 {standing.progress}/{tile.quantity}
               </span>
@@ -1688,7 +1715,7 @@ function TeamTile({
                     <span className="text-gray-100"> {drop.item}</span>
                   )}
                   {drop.submittedBy && (
-                    <span className="text-sanguine-bright">
+                    <span className={personNameClass(drop.submittedByGuest)}>
                       {' '}
                       {drop.submittedBy}
                     </span>

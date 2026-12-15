@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as Toast from '@radix-ui/react-toast';
 import { TeamToken } from '~/components/TeamToken';
 import { newBingoDrops } from '~/utils/bingo-view';
+import { personNameClass } from '~/utils/styles';
 
 /** How long the notice stays up; hovering or focusing it holds it */
 const SHOWN_MS = 12_000;
@@ -16,6 +17,7 @@ interface IToastTeam {
     item: string | null;
     approvedAt: string;
     submittedBy: string | null;
+    submittedByGuest: boolean;
   }[];
 }
 
@@ -87,7 +89,9 @@ export function BingoDropToast({
                   <span className="min-w-0 text-xl leading-tight text-gray-300">
                     {drop.submittedBy && (
                       <>
-                        <span className="text-sanguine-bright">
+                        <span
+                          className={personNameClass(drop.submittedByGuest)}
+                        >
                           {drop.submittedBy}
                         </span>{' '}
                         got{' '}

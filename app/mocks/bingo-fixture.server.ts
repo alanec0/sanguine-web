@@ -478,7 +478,8 @@ const VALHALLA = guests('92000000000000000', ['Odin', 'Thor 99']);
 /**
  * MOCK_MULTI_CLAN_BINGO=1: a second bingo, at /bingo/clan-clash, running in
  * another server alongside Sanguine's own. Each team is a clan and a Discord
- * role; the Sanguine team are clan members, the others are guests.
+ * role; the Sanguine team are clan members, the others are guests. It carries
+ * its own rules and links.
  */
 export const mockMultiClanAdminBingo: IAdminBingo = {
   ...mockAdminBingo,
@@ -490,6 +491,12 @@ export const mockMultiClanAdminBingo: IAdminBingo = {
     guildId: MOCK_EVENT_GUILD_ID,
     approverRoleId: '310000000000000001',
     rosterFromRoles: true,
+    rules:
+      'Every screenshot must show the event passcode, through the clan events plugin or the Wise Old Man plugin.\n\nA drop counts for the team of whoever received it. Staff decisions are final.',
+    links: [
+      { label: 'Event Discord', url: 'https://discord.gg/example' },
+      { label: 'Full rules', url: 'https://example.com/clan-clash-rules' },
+    ],
   },
   standings: ranked([
     // A clan with its own picture

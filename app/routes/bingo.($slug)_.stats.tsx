@@ -63,6 +63,7 @@ import {
 } from '~/utils/events-config';
 import {
   headerActionClass,
+  PHONE_TABLE_SIZE,
   proseLinkClass,
   zebraStripeClass,
 } from '~/utils/styles';
@@ -74,9 +75,12 @@ import { createCachedFetcher } from '~/utils/cached-fetcher';
 import { useLiveRefresh } from '~/utils/use-live-refresh';
 import { publicBingoEvent } from '~/utils/bingo-view';
 
-export const meta: MetaFunction = ({ location }) =>
+export const meta: MetaFunction<typeof loader> = ({ location, data }) =>
   pageMeta({
-    title: 'Bingo Stats',
+    title:
+      data?.slug && data.stats
+        ? `${data.stats.event.name} stats`
+        : 'Bingo Stats',
     description:
       'Who did what on the Sanguine bingo: drops, tiles and hours played by team and member.',
     pathname: location.pathname,
@@ -527,11 +531,11 @@ export default function BingoStats() {
         >
           {/* Labelled figures, as on the bingo page, rather than a sentence */}
           <span className="flex flex-wrap gap-x-8 gap-y-1">
-            <span className="whitespace-nowrap">
+            <span>
               <Link to={bingoPath(slug)} className={proseLinkClass}>
                 {event.name}
               </Link>{' '}
-              <span className="text-gray-500">
+              <span className="whitespace-nowrap text-gray-500">
                 {formatDateRange(day, event.startDate, event.endDate)}
               </span>
             </span>
@@ -562,10 +566,11 @@ export default function BingoStats() {
                 )
               }
             />
-            <Table.Root size="2" mt="2">
+            <Table.Root size={PHONE_TABLE_SIZE} mt="2">
               <Table.Header>
                 <Table.Row>
-                  <Table.ColumnHeaderCell className="w-10 text-osrs-orange">
+                  {/* The rows are in rank order; a phone needs the room for the figures */}
+                  <Table.ColumnHeaderCell className="hidden w-10 text-osrs-orange sm:table-cell">
                     #
                   </Table.ColumnHeaderCell>
                   <Table.ColumnHeaderCell className="text-osrs-orange">
@@ -610,7 +615,7 @@ export default function BingoStats() {
               <Table.Body>
                 {teams.map(team => (
                   <Table.Row key={team.teamId} className={zebraStripeClass}>
-                    <Table.Cell>
+                    <Table.Cell className="hidden sm:table-cell">
                       <Text size="2" className="text-gray-500">
                         {team.rank}
                       </Text>
@@ -724,7 +729,7 @@ export default function BingoStats() {
                   onChange={setTeamFilter}
                 />
               </Box>
-              <Table.Root size="2" mt="2">
+              <Table.Root size={PHONE_TABLE_SIZE} mt="2">
                 <Table.Header>
                   <Table.Row>
                     <Table.ColumnHeaderCell className="w-10 text-osrs-orange">
@@ -989,7 +994,7 @@ export default function BingoStats() {
                     </Text>
                   }
                 />
-                <Table.Root size="2" mt="2">
+                <Table.Root size={PHONE_TABLE_SIZE} mt="2">
                   <Table.Header>
                     <Table.Row>
                       <Table.ColumnHeaderCell className="text-osrs-orange">
@@ -1136,7 +1141,7 @@ export default function BingoStats() {
                     </Text>
                   }
                 />
-                <Table.Root size="2" mt="2">
+                <Table.Root size={PHONE_TABLE_SIZE} mt="2">
                   <Table.Header>
                     <Table.Row>
                       <Table.ColumnHeaderCell className="w-20 text-osrs-orange">

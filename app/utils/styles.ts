@@ -26,6 +26,13 @@ export const tabTriggerClass =
  */
 export const tabContentClass = 'data-[state=inactive]:hidden';
 
+/** Dense tables keep their text size on a phone and give up cell padding instead. */
+export const PHONE_TABLE_SIZE = { initial: '1', sm: '2' } as const;
+
+/** A person's name: member-red for the clan's own, gray for a guest. */
+export const personNameClass = (guest: boolean) =>
+  guest ? 'text-gray-400' : 'text-sanguine-bright';
+
 /** Prose/content links: member-red, whitening on hover. */
 export const proseLinkClass =
   'text-sanguine-bright transition-colors hover:text-white';

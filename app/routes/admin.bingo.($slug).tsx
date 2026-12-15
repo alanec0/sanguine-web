@@ -128,7 +128,9 @@ import {
 import { LocalDate } from '~/components/LocalDate';
 import { plural } from '~/utils/stats-format';
 
-export const meta: MetaFunction = () => [{ title: 'Bingo | Events Admin' }];
+export const meta: MetaFunction<typeof loader> = ({ data }) => [
+  { title: `${data?.bingo?.event.name ?? 'Bingo'} | Events Admin` },
+];
 
 // A tab is another view of the bingo already loaded
 export const shouldRevalidate: ShouldRevalidateFunction = args =>
