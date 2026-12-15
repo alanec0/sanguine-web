@@ -656,7 +656,7 @@ function BoardSizeSelect({
         value={String(size)}
         onValueChange={value => onChange(Number(value))}
       >
-        <Select.Trigger id="boardSize" className="min-w-28" />
+        <Select.Trigger id="boardSize" className="w-fit min-w-28" />
         <Select.Content>
           {BINGO_SIZES.map(option => (
             <Select.Item key={option} value={String(option)}>
@@ -684,10 +684,9 @@ function BoardSummary({
       {unnamed.length > 0 && (
         <>
           <span className="text-osrs-gold">{unnamed.length}</span> still
-          unnamed.{' '}
+          unnamed.
         </>
       )}
-      Click a tile to edit it.
     </Text>
   );
 }
@@ -873,14 +872,6 @@ function CreateBingoForm({
           from every clan approve drops.
         </Text>
         <SubsectionHeading title="Board" />
-        <Flex gap="4" wrap="wrap" align="start">
-          <BoardSizeSelect size={draft.board.size} onChange={draft.resize} />
-          <BingoLineBonusFields
-            tierCount={draft.tierCount}
-            lineBonuses={draft.board.lineBonuses}
-            onChange={draft.setLineBonuses}
-          />
-        </Flex>
         <div className={fieldClass}>
           <BoardSummary board={draft.board} unnamed={draft.unnamed} />
           <Text size="3" className="text-gray-500">
@@ -893,7 +884,14 @@ function CreateBingoForm({
             tiles={draft.board.tiles}
             onChange={draft.setTiles}
             dropSources={dropSources}
-          />
+          >
+            <BoardSizeSelect size={draft.board.size} onChange={draft.resize} />
+            <BingoLineBonusFields
+              tierCount={draft.tierCount}
+              lineBonuses={draft.board.lineBonuses}
+              onChange={draft.setLineBonuses}
+            />
+          </BingoBoardBuilder>
         </div>
         {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
         {actionData?.intent === 'create' && actionData.errors && (
@@ -1958,17 +1956,51 @@ function EditBoardSection({
 
   return (
     <Box>
-      <Text as="p" size="3" className="text-gray-500">
-        {live
-          ? 'The bingo is running: rename tiles, change artwork, tiers, points or the bingo bonus, or move tiles around, and every team is re-scored when you save. Tiles marked 📍 have drops approved or waiting: edit those in place, they can’t be cleared.'
-          : 'Change anything until the bingo starts. A draft can be saved with tiles still unnamed.'}
-      </Text>
-      <Form method="post" className="mt-3 flex flex-col gap-3">
+      <Form method="post" className="flex flex-col gap-3">
         <input type="hidden" name="intent" value="updateboard" />
         <input type="hidden" name="board" value={JSON.stringify(draft.board)} />
         {/* Version the board was loaded at — a concurrent save 409s instead of clobbering */}
         <input type="hidden" name="version" value={board.version} />
-        <Flex gap="4" wrap="wrap" align="start">
+        <Flex align="center" justify="between" gap="3" wrap="wrap">
+          <BoardSummary board={draft.board} unnamed={draft.unnamed} />
+          <Flex align="center" gap="3" wrap="wrap">
+            {edited ? (
+              <Text size="3" className="text-osrs-gold">
+                Unsaved changes
+              </Text>
+            ) : (
+              saved && (
+                <Text size="3" role="status" className="text-green-400">
+                  Board saved.
+                </Text>
+              )
+            )}
+            <Button
+              variant="primary"
+              type="submit"
+              loading={submitting}
+              disabled={draft.problems.length > 0}
+            >
+              {submitting ? 'Saving…' : 'Save board'}
+            </Button>
+          </Flex>
+        </Flex>
+        <Text as="p" size="3" className="text-gray-500">
+          {live
+            ? 'The bingo is running: every team is re-scored when you save. Tiles marked 📍 have drops approved or waiting, so they can be edited or moved but not cleared.'
+            : 'Change anything until the bingo starts. A draft can be saved with tiles still unnamed.'}
+        </Text>
+        {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
+        {actionData?.intent === 'updateboard' && actionData.errors && (
+          <ActionErrors errors={actionData.errors} />
+        )}
+        <BingoBoardBuilder
+          size={draft.board.size}
+          tiles={draft.board.tiles}
+          onChange={draft.setTiles}
+          lockedTileIds={live ? lockedTileIds : undefined}
+          dropSources={dropSources}
+        >
           {!live && (
             <BoardSizeSelect size={draft.board.size} onChange={draft.resize} />
           )}
@@ -1977,36 +2009,8 @@ function EditBoardSection({
             lineBonuses={draft.board.lineBonuses}
             onChange={draft.setLineBonuses}
           />
-        </Flex>
-        <BoardSummary board={draft.board} unnamed={draft.unnamed} />
-        <BingoBoardBuilder
-          size={draft.board.size}
-          tiles={draft.board.tiles}
-          onChange={draft.setTiles}
-          lockedTileIds={live ? lockedTileIds : undefined}
-          dropSources={dropSources}
-        />
-        {draft.problems.length > 0 && <ActionErrors errors={draft.problems} />}
-        {actionData?.intent === 'updateboard' && actionData.errors && (
-          <ActionErrors errors={actionData.errors} />
-        )}
-        <Flex align="center" gap="3" wrap="wrap">
-          <Button
-            variant="primary"
-            type="submit"
-            loading={submitting}
-            disabled={draft.problems.length > 0}
-          >
-            {submitting ? 'Saving…' : 'Save board'}
-          </Button>
-          {edited && (
-            <Text size="3" className="text-osrs-gold">
-              Unsaved changes
-            </Text>
-          )}
-        </Flex>
+        </BingoBoardBuilder>
       </Form>
-      <SavedNote show={saved && !edited}>Board saved.</SavedNote>
     </Box>
   );
 }

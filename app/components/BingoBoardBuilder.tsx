@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Box, Flex, Text } from '@radix-ui/themes';
 import { Button } from '~/components/button';
 import { Input } from '~/components/input';
@@ -23,7 +23,8 @@ import { getTileImageUrl } from '~/utils/tile-race-images';
 
 /**
  * Click-to-build bingo grid: every cell is a tile, clicking one opens it for
- * editing below the grid. The grid is always full (size x size), so there is
+ * editing beside the grid (below it on a narrow screen), where the whole
+ * board's fields sit otherwise. The grid is always full (size x size), so there is
  * no add or delete — a tile is filled in, moved, or cleared back to blank.
  */
 interface IBingoBoardBuilderProps {
@@ -38,6 +39,8 @@ interface IBingoBoardBuilderProps {
   lockedTileIds?: Set<string>;
   /** Collection log pages a tile's item list is filled from */
   dropSources: IDropSource[];
+  /** The whole board's own fields, shown beside the grid while no tile is open */
+  children: ReactNode;
 }
 
 const LOCKED_HINT =
@@ -59,6 +62,7 @@ export function BingoBoardBuilder({
   onChange,
   lockedTileIds,
   dropSources,
+  children,
 }: IBingoBoardBuilderProps) {
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -80,10 +84,10 @@ export function BingoBoardBuilder({
   };
 
   return (
-    <Box>
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_28rem]">
       <Box className="overflow-x-auto">
         <div
-          className="grid max-w-3xl gap-1"
+          className="grid max-w-3xl gap-1 lg:max-w-none"
           style={{
             gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
             // Keeps cells readable on a phone: the grid scrolls instead of crushing
@@ -105,122 +109,134 @@ export function BingoBoardBuilder({
         </div>
       </Box>
 
-      {selectedTile && selectedIndex !== null && (
-        <Box
-          mt="3"
-          className="border-t-2 border-t-sanguine-red bg-sanguine-red/[0.04] p-3"
-        >
-          <Flex align="center" justify="between" gap="3" wrap="wrap">
-            <Text size="4" className="text-osrs-orange">
-              Tile {selectedIndex + 1}{' '}
-              <span className="text-gray-500">
-                · row {Math.floor(selectedIndex / size) + 1}, column{' '}
-                {(selectedIndex % size) + 1}
-              </span>
-            </Text>
-            <Flex gap="2" wrap="wrap" align="center">
-              <Text size="3" className="text-gray-500">
-                Move
+      <Box className="border-t-2 border-t-sanguine-red bg-sanguine-red/[0.04] p-3 lg:sticky lg:top-4">
+        {selectedTile && selectedIndex !== null ? (
+          <>
+            <Flex align="center" justify="between" gap="3" wrap="wrap">
+              <Text size="4" className="text-osrs-orange">
+                Tile {selectedIndex + 1}{' '}
+                <span className="text-gray-500">
+                  · row {Math.floor(selectedIndex / size) + 1}, column{' '}
+                  {(selectedIndex % size) + 1}
+                </span>
               </Text>
-              {MOVES.map(({ direction, label }) => {
-                const target = neighbourIndex(size, selectedIndex, direction);
-                return (
-                  <Button
-                    key={direction}
-                    type="button"
-                    aria-label={`Move tile ${direction}`}
-                    title={`Swap with the tile ${direction === 'up' ? 'above' : direction === 'down' ? 'below' : `to the ${direction}`}`}
-                    disabled={target === null}
-                    onClick={() =>
-                      target !== null && moveTile(selectedIndex, target)
-                    }
-                  >
-                    {label}
-                  </Button>
-                );
-              })}
-              <Button
-                variant="danger"
-                type="button"
-                disabled={selectedLocked}
-                title={
-                  selectedLocked ? LOCKED_HINT : 'Reset this tile to blank'
-                }
-                onClick={() =>
-                  onChange(
-                    tiles.map((tile, i) =>
-                      i === selectedIndex ? newBingoTile() : tile,
-                    ),
-                  )
-                }
-              >
-                Clear tile
-              </Button>
+              <Flex gap="2" wrap="wrap" align="center">
+                <Text size="3" className="text-gray-500">
+                  Move
+                </Text>
+                {MOVES.map(({ direction, label }) => {
+                  const target = neighbourIndex(size, selectedIndex, direction);
+                  return (
+                    <Button
+                      key={direction}
+                      type="button"
+                      aria-label={`Move tile ${direction}`}
+                      title={`Swap with the tile ${direction === 'up' ? 'above' : direction === 'down' ? 'below' : `to the ${direction}`}`}
+                      disabled={target === null}
+                      onClick={() =>
+                        target !== null && moveTile(selectedIndex, target)
+                      }
+                    >
+                      {label}
+                    </Button>
+                  );
+                })}
+                <Button
+                  variant="danger"
+                  type="button"
+                  disabled={selectedLocked}
+                  title={
+                    selectedLocked ? LOCKED_HINT : 'Reset this tile to blank'
+                  }
+                  onClick={() =>
+                    onChange(
+                      tiles.map((tile, i) =>
+                        i === selectedIndex ? newBingoTile() : tile,
+                      ),
+                    )
+                  }
+                >
+                  Clear tile
+                </Button>
+                <Button type="button" onClick={() => setSelected(null)}>
+                  Done
+                </Button>
+              </Flex>
             </Flex>
-          </Flex>
-          {selectedLocked && (
-            <Text size="3" className="mt-2 block text-gray-500">
-              {LOCKED_HINT}.
+            {selectedLocked && (
+              <Text size="3" className="mt-2 block text-gray-500">
+                {LOCKED_HINT}.
+              </Text>
+            )}
+            <Flex mt="3" direction="column" gap="3">
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-lg" htmlFor="bingoTileName">
+                  Tile name
+                </Label>
+                <Input
+                  id="bingoTileName"
+                  value={selectedTile.name}
+                  onChange={e =>
+                    patchTile(selectedIndex, { name: e.target.value })
+                  }
+                  placeholder="Gauntlet seeds"
+                  className="text-lg"
+                  maxLength={100}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-lg" htmlFor="bingoTileDescription">
+                  Description (optional)
+                </Label>
+                <Input
+                  id="bingoTileDescription"
+                  value={selectedTile.description ?? ''}
+                  onChange={e =>
+                    patchTile(selectedIndex, {
+                      description: e.target.value || undefined,
+                    })
+                  }
+                  placeholder="Armour, weapon, or enhanced seeds all count"
+                  className="text-lg"
+                  maxLength={500}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-lg" htmlFor="bingoTileImage">
+                  Image (optional)
+                </Label>
+                <TileImagePicker
+                  id="bingoTileImage"
+                  value={selectedTile.imageUrl}
+                  onChange={imageUrl => patchTile(selectedIndex, { imageUrl })}
+                />
+              </div>
+            </Flex>
+            <TierEditor
+              tiers={selectedTile.tiers}
+              onChange={tiers => patchTile(selectedIndex, { tiers })}
+            />
+            <TileItemsPicker
+              // Typed text does not follow the selection to another tile
+              key={selectedIndex}
+              list={selectedTile}
+              onChange={list => patchTile(selectedIndex, list)}
+              sources={dropSources}
+            />
+          </>
+        ) : (
+          <Flex direction="column" gap="3">
+            <Text size="4" className="text-osrs-orange">
+              Whole board
             </Text>
-          )}
-          <Flex mt="3" gap="4" wrap="wrap" align="end">
-            <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-              <Label className="text-lg" htmlFor="bingoTileName">
-                Tile name
-              </Label>
-              <Input
-                id="bingoTileName"
-                value={selectedTile.name}
-                onChange={e =>
-                  patchTile(selectedIndex, { name: e.target.value })
-                }
-                placeholder="Gauntlet seeds"
-                className="text-lg"
-                maxLength={100}
-              />
-            </div>
-            <div className="flex min-w-64 flex-1 flex-col gap-1.5">
-              <Label className="text-lg" htmlFor="bingoTileDescription">
-                Description (optional)
-              </Label>
-              <Input
-                id="bingoTileDescription"
-                value={selectedTile.description ?? ''}
-                onChange={e =>
-                  patchTile(selectedIndex, {
-                    description: e.target.value || undefined,
-                  })
-                }
-                placeholder="Armour, weapon, or enhanced seeds all count"
-                className="text-lg"
-                maxLength={500}
-              />
-            </div>
-            <div className="flex min-w-64 flex-col gap-1.5">
-              <Label className="text-lg" htmlFor="bingoTileImage">
-                Image (optional)
-              </Label>
-              <TileImagePicker
-                id="bingoTileImage"
-                value={selectedTile.imageUrl}
-                onChange={imageUrl => patchTile(selectedIndex, { imageUrl })}
-              />
-            </div>
+            {children}
+            <Text size="3" className="text-gray-500">
+              Click a tile to edit it.
+            </Text>
           </Flex>
-          <TierEditor
-            tiers={selectedTile.tiers}
-            onChange={tiers => patchTile(selectedIndex, { tiers })}
-          />
-          <TileItemsPicker
-            // Typed text does not follow the selection to another tile
-            key={selectedIndex}
-            list={selectedTile}
-            onChange={list => patchTile(selectedIndex, list)}
-            sources={dropSources}
-          />
-        </Box>
-      )}
-    </Box>
+        )}
+      </Box>
+    </div>
   );
 }
 
@@ -265,9 +281,9 @@ function TierEditor({
               max={1000}
               value={tier.quantity}
               onChange={quantity => patchTier(index, { quantity })}
-              className="h-9 w-24 px-2 py-0 text-base"
+              className="h-9 w-20 px-2 py-0 text-base"
             />
-            <Text size="3" className="text-gray-400">
+            <Text size="3" className="w-20 text-gray-400">
               drop{tier.quantity === 1 ? '' : 's'} for
             </Text>
             <WholeNumberInput
@@ -276,7 +292,7 @@ function TierEditor({
               max={100000}
               value={tier.points}
               onChange={points => patchTier(index, { points })}
-              className="h-9 w-24 px-2 py-0 text-base"
+              className="h-9 w-20 px-2 py-0 text-base"
             />
             <Text size="3" className="text-gray-400">
               pt{tier.points === 1 ? '' : 's'}
@@ -285,9 +301,11 @@ function TierEditor({
               <Button
                 variant="danger"
                 type="button"
+                aria-label={`Remove tier ${index + 1}`}
+                title="Remove this tier"
                 onClick={() => onChange(tiers.filter((_, i) => i !== index))}
               >
-                Remove
+                ✕
               </Button>
             )}
           </Flex>
@@ -341,11 +359,11 @@ export function BingoLineBonusFields({
       <Label className="text-lg" htmlFor="bingoBonus1">
         Bingo bonus (full row, column, or diagonal)
       </Label>
-      <Flex gap="3" wrap="wrap" align="center">
+      <Flex direction="column" gap="2">
         {values.map((bonus, t) => (
           <Flex key={t} gap="2" align="center">
             {tierCount > 1 && (
-              <Text size="3" className="text-gray-400">
+              <Text size="3" className="w-14 text-gray-400">
                 Tier {t + 1}
               </Text>
             )}
