@@ -59,32 +59,31 @@ export function BingoDropToast({
           // A later batch replaces this one and starts the clock again
           key={`${newest.team.teamId}-${newest.drop.approvedAt}`}
           onOpenChange={open => !open && setFresh(null)}
-          className="m-4 rounded-sm border border-t-2 border-gray-700 border-t-sanguine-red bg-[#111113] px-3 py-2.5"
+          className="m-4 rounded-sm border border-t-2 border-gray-700 border-t-sanguine-red bg-[#111113] px-4 py-3.5"
         >
           <div className="flex items-baseline justify-between gap-3">
-            <Toast.Title className="text-base text-osrs-orange">
+            <Toast.Title className="text-lg text-osrs-orange">
               {fresh.length === 1 ? 'New drop' : `${fresh.length} new drops`}
             </Toast.Title>
             <Toast.Close
               aria-label="Dismiss"
-              className="px-1 text-gray-500 hover:text-white"
+              className="px-1 text-lg text-gray-500 hover:text-white"
             >
               ✕
             </Toast.Close>
           </div>
           <Toast.Description asChild>
-            <ul className="mt-1.5 flex flex-col gap-2">
+            <ul className="mt-2 flex flex-col gap-3">
               {fresh.slice(0, MAX_NAMED).map(({ team, drop }) => (
                 <li
                   key={`${team.teamId}-${drop.approvedAt}-${drop.item}`}
-                  className="flex items-start gap-2"
+                  className="flex items-start gap-3"
                 >
                   <TeamToken
                     name={team.name}
                     color={colorByTeamId[team.teamId]}
-                    size="sm"
                   />
-                  <span className="min-w-0 text-base leading-tight text-gray-300">
+                  <span className="min-w-0 text-xl leading-tight text-gray-300">
                     {drop.submittedBy && (
                       <>
                         <span className="text-sanguine-bright">
@@ -97,7 +96,7 @@ export function BingoDropToast({
                       {drop.item ?? (drop.submittedBy ? 'a drop' : 'A drop')}
                     </span>{' '}
                     for <span className="text-gray-100">{team.name}</span>
-                    <span className="block text-sm text-gray-500">
+                    <span className="mt-0.5 block text-base text-gray-500">
                       {tiles[drop.tileIndex]?.name ||
                         `Tile ${drop.tileIndex + 1}`}
                     </span>
@@ -105,7 +104,7 @@ export function BingoDropToast({
                 </li>
               ))}
               {fresh.length > MAX_NAMED && (
-                <li className="text-sm text-gray-500">
+                <li className="text-base text-gray-500">
                   and {fresh.length - MAX_NAMED} more
                 </li>
               )}
@@ -113,7 +112,7 @@ export function BingoDropToast({
           </Toast.Description>
         </Toast.Root>
       )}
-      <Toast.Viewport className="fixed bottom-0 right-0 z-50 m-0 w-full list-none p-0 outline-none sm:w-96" />
+      <Toast.Viewport className="fixed bottom-0 right-0 z-50 m-0 w-full list-none p-0 outline-none sm:w-[30rem]" />
     </Toast.Provider>
   );
 }
