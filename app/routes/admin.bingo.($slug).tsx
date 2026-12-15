@@ -257,6 +257,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
           );
         }
         const approverRoleId = parseRoleId(formData.get('approverRoleId'));
+        const submissionsChannelId = parseRoleId(
+          formData.get('submissionsChannelId'),
+        );
         const created = await createBingo(
           {
             name: String(formData.get('name') ?? '').trim(),
@@ -270,6 +273,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
             endDate,
             guildId,
             ...(approverRoleId ? { approverRoleId } : {}),
+            ...(submissionsChannelId ? { submissionsChannelId } : {}),
             rosterFromRoles: formData.get('rosterFromRoles') === '1',
           },
           user.discordId,
@@ -388,12 +392,17 @@ export async function action({ request, params }: ActionFunctionArgs) {
         const announcementsChannelId = String(
           formData.get('announcementsChannelId') ?? '',
         );
+        const submissions = formData.get('submissionsChannelId');
         const settings = {
           ...(endDate ? { endDate } : {}),
           ...(start.kind === 'set' ? { plannedStart: start.iso } : {}),
           ...(start.kind === 'clear' ? { plannedStart: null } : {}),
           ...(approvalsChannelId ? { approvalsChannelId } : {}),
           ...(announcementsChannelId ? { announcementsChannelId } : {}),
+          // "None" posts no id, which clears it
+          ...(submissions !== null
+            ? { submissionsChannelId: parseRoleId(submissions) }
+            : {}),
         };
         if (Object.keys(settings).length > 0) {
           await updateBingoSettings(ref, settings, user.discordId);
@@ -680,7 +689,7 @@ function CreateBingoForm({
           {guilds.length > 1 && (
             <ServerSelect guilds={guilds} guildId={guildId} />
           )}
-          <ChannelFields channels={channels} />
+          <ChannelFields channels={channels} submissionsChannelId={null} />
         </Flex>
         <Flex gap="4" wrap="wrap" align="end">
           <div className={fieldClass}>
@@ -811,6 +820,14 @@ function BingoDashboard({
           <span className="text-gray-100">
             {channelName(bingo.channels.announcementsChannelId)}
           </span>
+          {bingo.channels.submissionsChannelId && (
+            <>
+              , submitted drops in{' '}
+              <span className="text-gray-100">
+                {channelName(bingo.channels.submissionsChannelId)}
+              </span>
+            </>
+          )}
           .{' '}
           {event.status === 'DRAFT' &&
             (event.plannedStart ? (
@@ -877,6 +894,7 @@ function BingoDashboard({
           channels={channels}
           approvalsChannelId={bingo.channels.approvalsChannelId}
           announcementsChannelId={bingo.channels.announcementsChannelId}
+          submissionsChannelId={bingo.channels.submissionsChannelId ?? null}
           errors={
             actionData?.intent === 'updatesettings' ? actionData.errors : null
           }

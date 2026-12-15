@@ -3,12 +3,12 @@ import dayjs from '~/utils/dayjs';
 
 // Form-field parsing shared by the event admin screens (tile race, bingo).
 
-/** The team-role Select submits a role id, or this for "tag members individually". */
+/** What an optional role or channel Select submits for "none". */
 export const ROLE_NONE = 'none';
 
 const DISCORD_ID = /^\d{5,25}$/;
 
-/** A submitted role id, or null for "no role" (and for anything that isn't an id). */
+/** A submitted Discord id (role, channel, server), or null for "none" and anything that isn't an id. */
 export const parseRoleId = (raw: FormDataEntryValue | null): string | null => {
   const value = String(raw ?? '').trim();
   return DISCORD_ID.test(value) ? value : null;

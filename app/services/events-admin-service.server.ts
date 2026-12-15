@@ -339,6 +339,8 @@ export interface IAdminBingo
   channels: {
     approvalsChannelId: string;
     announcementsChannelId: string;
+    /** Where each submitted drop is posted while it waits; null when nowhere */
+    submissionsChannelId: string | null;
   };
 }
 
@@ -347,6 +349,7 @@ export interface ICreateBingoInput {
   board: IBingoBoardInput;
   approvalsChannelId: string;
   announcementsChannelId: string;
+  submissionsChannelId?: string;
   /** When the event ends, as an exact instant (ISO) */
   endDate: string;
   /** The Discord server it runs in; Sanguine's own when left out */
@@ -419,8 +422,12 @@ export const updateBingoBoard = (
  */
 export const updateBingoSettings = (
   ref: string,
-  // boardRevealed: show a draft's board on the public page before the start
-  input: IUpdateRaceSettingsInput & { boardRevealed?: boolean },
+  input: IUpdateRaceSettingsInput & {
+    /** Show a draft's board on the public page before the start */
+    boardRevealed?: boolean;
+    /** null stops the posts of submitted drops */
+    submissionsChannelId?: string | null;
+  },
   actingUserId: string,
 ) =>
   adminRequest<{
@@ -429,6 +436,7 @@ export const updateBingoSettings = (
     endDate: string;
     approvalsChannelId: string;
     announcementsChannelId: string;
+    submissionsChannelId: string | null;
   }>(bingoUrl(ref), { method: 'PATCH', actingUserId, body: input });
 
 export const startBingo = (ref: string, actingUserId: string) =>

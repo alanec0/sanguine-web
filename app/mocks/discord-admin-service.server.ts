@@ -31,6 +31,7 @@ export const getGuildTextChannels = async (
         { id: '210000000000000001', name: 'announcements' },
         { id: '210000000000000002', name: 'approvals' },
         { id: '210000000000000003', name: 'general' },
+        { id: '210000000000000004', name: 'submissions' },
       ]
     : [
         { id: '200000000000000001', name: 'event-announcements' },

@@ -136,6 +136,7 @@ export const updateBingoSettings = () =>
     endDate: mockAdminBingo.event.endDate,
     approvalsChannelId: '200000000000000002',
     announcementsChannelId: '200000000000000001',
+    submissionsChannelId: null,
   });
 export const startBingo = () => ok({ started: true, teamCount: 3 });
 export const endBingo = async (ref: string): Promise<IAdminBingo> => {

@@ -396,6 +396,7 @@ export const mockAdminBingo: IAdminBingo = {
   channels: {
     approvalsChannelId: '200000000000000002',
     announcementsChannelId: '200000000000000001',
+    submissionsChannelId: null,
   },
 };
 
@@ -500,5 +501,6 @@ export const mockMultiClanAdminBingo: IAdminBingo = {
   channels: {
     approvalsChannelId: '210000000000000002',
     announcementsChannelId: '210000000000000001',
+    submissionsChannelId: '210000000000000004',
   },
 };

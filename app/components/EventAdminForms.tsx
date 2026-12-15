@@ -50,19 +50,27 @@ export function ActionErrors({ errors }: { errors: string[] }) {
   );
 }
 
+/** A channel is required unless `noneLabel` names the choice of none. */
 export function ChannelSelect({
   name,
   channels,
   defaultValue,
+  noneLabel,
 }: {
   name: string;
   channels: IGuildTextChannel[];
   defaultValue?: string;
+  noneLabel?: string;
 }) {
   return (
-    <Select.Root name={name} required defaultValue={defaultValue}>
+    <Select.Root
+      name={name}
+      required={!noneLabel}
+      defaultValue={defaultValue ?? (noneLabel ? ROLE_NONE : undefined)}
+    >
       <Select.Trigger placeholder="Pick a channel" className="min-w-56" />
       <Select.Content>
+        {noneLabel && <Select.Item value={ROLE_NONE}>{noneLabel}</Select.Item>}
         {channels.map(channel => (
           <Select.Item key={channel.id} value={channel.id}>
             #{channel.name}
@@ -114,15 +122,21 @@ export function RoleSelect({
   );
 }
 
-/** The approvals + announcements channel pickers, side by side. */
+/**
+ * The approvals + announcements channel pickers, side by side. A bingo also
+ * passes `submissionsChannelId` (null for none) to get the optional picker of
+ * the channel each submitted drop is posted in.
+ */
 export function ChannelFields({
   channels,
   approvalsChannelId,
   announcementsChannelId,
+  submissionsChannelId,
 }: {
   channels: IGuildTextChannel[];
   approvalsChannelId?: string;
   announcementsChannelId?: string;
+  submissionsChannelId?: string | null;
 }) {
   return (
     <>
@@ -146,6 +160,19 @@ export function ChannelFields({
           defaultValue={announcementsChannelId}
         />
       </div>
+      {submissionsChannelId !== undefined && (
+        <div className={fieldClass}>
+          <Label className="text-lg" htmlFor="submissionsChannelId">
+            Submissions channel (public)
+          </Label>
+          <ChannelSelect
+            name="submissionsChannelId"
+            channels={channels}
+            defaultValue={submissionsChannelId ?? undefined}
+            noneLabel="None: submitted drops are not posted"
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -234,6 +261,7 @@ export function EventSettingsForm({
   channels,
   approvalsChannelId,
   announcementsChannelId,
+  submissionsChannelId,
   errors,
 }: {
   /** The end to show in the field; omit when the event has no real one yet */
@@ -246,6 +274,8 @@ export function EventSettingsForm({
   channels: IGuildTextChannel[];
   approvalsChannelId: string;
   announcementsChannelId: string;
+  /** A bingo's submissions channel, null for none. Omit to leave the picker out. */
+  submissionsChannelId?: string | null;
   errors?: string[] | null;
 }) {
   const pendingIntent = usePendingIntent();
@@ -273,6 +303,7 @@ export function EventSettingsForm({
             channels={channels}
             approvalsChannelId={approvalsChannelId}
             announcementsChannelId={announcementsChannelId}
+            submissionsChannelId={submissionsChannelId}
           />
         )}
         <Button
