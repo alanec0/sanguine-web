@@ -343,14 +343,6 @@ const ordinal = (n: number): string => {
   return `${n}${suffix}`;
 };
 
-// UTC pinned so the server render and every viewer's hydration agree on the date.
-const dropDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
-
 const teamHref = (team: ITeamView) => `?team=${encodeURIComponent(team.name)}`;
 
 const gridStyle = (size: number) => ({
@@ -1008,7 +1000,7 @@ function BingoBoards({
                             size="2"
                             className="whitespace-nowrap text-gray-500"
                           >
-                            {dropDate(drop.approvedAt)}
+                            <LocalDate date={drop.approvedAt} format="MMM D" />
                           </Text>
                         </Table.Cell>
                         <Table.Cell>
@@ -1645,7 +1637,7 @@ function TeamTile({
                   )}
                   <span className="text-gray-600">
                     {' '}
-                    {dropDate(drop.approvedAt)}
+                    <LocalDate date={drop.approvedAt} format="MMM D" />
                   </span>
                   {drop.note && (
                     <span className="text-gray-400"> “{drop.note}”</span>

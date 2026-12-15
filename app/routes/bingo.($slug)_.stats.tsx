@@ -66,11 +66,8 @@ import {
   proseLinkClass,
   zebraStripeClass,
 } from '~/utils/styles';
-import {
-  formatUtcDate,
-  formatUtcDateRange,
-  plural,
-} from '~/utils/stats-format';
+import { formatDate, formatDateRange, plural } from '~/utils/stats-format';
+import { useLocalDayjs } from '~/utils/dayjs';
 import { pageMeta } from '~/utils/seo';
 import { bingoPath, bingoRef, HOME_BINGO_REF } from '~/utils/bingo-ref';
 import { createCachedFetcher } from '~/utils/cached-fetcher';
@@ -325,6 +322,7 @@ function Figure({
 }
 
 export default function BingoStats() {
+  const day = useLocalDayjs();
   const { stats, slug } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const [sort, setSort] = useState<SortConfig<SortKey>>({
@@ -530,7 +528,7 @@ export default function BingoStats() {
               {event.name}
             </Link>{' '}
             <span className="text-gray-500">
-              {formatUtcDateRange(event.startDate, event.endDate)}
+              {formatDateRange(day, event.startDate, event.endDate)}
             </span>
           </span>
           <HeaderFact label="Teams">{teams.length}</HeaderFact>
@@ -946,7 +944,7 @@ export default function BingoStats() {
                                       >
                                         {distinct(
                                           tileDrops.map(drop =>
-                                            formatUtcDate(drop.approvedAt),
+                                            formatDate(day, drop.approvedAt),
                                           ),
                                         ).join(', ')}
                                       </Text>
@@ -1152,7 +1150,7 @@ export default function BingoStats() {
                           size="2"
                           className="whitespace-nowrap text-gray-500"
                         >
-                          {formatUtcDate(drop.approvedAt)}
+                          {formatDate(day, drop.approvedAt)}
                         </Text>
                       </Table.Cell>
                       <Table.Cell>
