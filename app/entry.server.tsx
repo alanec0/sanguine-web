@@ -13,6 +13,7 @@ import { renderToPipeableStream } from 'react-dom/server';
 import { logger } from '~/utils/logger.server';
 
 Sentry.init({
+  enabled: import.meta.env.PROD,
   dsn: 'https://7b77768a22c4791c07fe29ef65571a77@o4507144866627584.ingest.us.sentry.io/4507144866889728',
   tracesSampleRate: 1,
 });
