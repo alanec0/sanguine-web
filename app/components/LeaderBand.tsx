@@ -1,4 +1,5 @@
 import { Box, Text } from '@radix-ui/themes';
+import { isPixelArt } from '~/utils/bingo-teams';
 
 export interface ILeaderEntry {
   key: string;
@@ -74,7 +75,7 @@ export function LeaderBand({ boards }: ILeaderBandProps) {
                     height={22}
                     // The height attribute alone loses to the stylesheet's
                     // `height: auto`, so a tall icon would outgrow its row
-                    className="h-[22px] w-[22px] shrink-0 object-contain [image-rendering:pixelated]"
+                    className={`h-[22px] w-[22px] shrink-0 object-contain ${isPixelArt(entry.iconSrc) ? '[image-rendering:pixelated]' : ''}`}
                   />
                   <Text
                     as="div"

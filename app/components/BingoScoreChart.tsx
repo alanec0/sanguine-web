@@ -3,21 +3,23 @@ import {
   CartesianGrid,
   Line,
   LineChart,
+  ReferenceDot,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
+import { TeamToken, useTeamImages } from '~/components/TeamToken';
+import { TooltipBox } from '~/components/TooltipBox';
+import type { IScoreRow } from '~/utils/bingo-stats';
+import { isPixelArt } from '~/utils/bingo-teams';
 import {
+  CHART_CURSOR,
   CHART_GRID,
   CHART_SURFACE,
   CHART_TICK,
-} from '~/components/EngagementCharts';
-import { TeamToken, useTeamImages } from '~/components/TeamToken';
-import type { IScoreRow } from '~/utils/bingo-stats';
+} from '~/utils/chart-theme';
 import { useLocalDayjs } from '~/utils/dayjs';
-import { isPixelArt } from '~/utils/bingo-teams';
-import { godSymbolSrc } from '~/utils/tile-race-teams';
 import { timeTicks } from '~/utils/time-ticks';
 
 interface IChartTeam {
@@ -43,8 +45,6 @@ const PAWN = 16;
 export function BingoScoreChart({ rows, teams }: IBingoScoreChartProps) {
   const day = useLocalDayjs();
   const images = useTeamImages();
-  const pawnSrc = (team: IChartTeam) =>
-    images[team.teamId] ?? godSymbolSrc(team.color);
   const first = rows[0].at;
   const last = rows[rows.length - 1];
   const axis = timeTicks(first, last.at, day);
@@ -106,29 +106,20 @@ export function BingoScoreChart({ rows, teams }: IBingoScoreChartProps) {
             width={36}
           />
           <Tooltip
-            cursor={{ stroke: '#4B5563', strokeWidth: 1 }}
-            content={({ active, label }) => {
-              const row = rows.find(other => other.at === label);
+            cursor={CHART_CURSOR}
+            content={({ active, payload }) => {
+              const row: IScoreRow | undefined = payload?.[0]?.payload;
               return active && row ? (
-                <Box className="rounded-sm border border-gray-700 bg-[#1a1a1e] px-2 py-1 text-sm">
-                  <Text as="div" size="2" className="text-gray-400">
-                    {day(row.at).format('MMM D, h:mm A')}
-                  </Text>
-                  {[...teams]
+                <TooltipBox
+                  heading={day(row.at).format('MMM D, h:mm A')}
+                  rows={[...teams]
                     .sort((a, b) => row.scores[b.teamId] - row.scores[a.teamId])
-                    .map(team => (
-                      <Flex key={team.teamId} gap="2" align="center">
-                        <span
-                          className="h-0.5 w-3 shrink-0"
-                          style={{ backgroundColor: team.color }}
-                        />
-                        <span className="tabular-nums text-gray-100">
-                          {row.scores[team.teamId]}
-                        </span>
-                        <span className="text-gray-400">{team.name}</span>
-                      </Flex>
-                    ))}
-                </Box>
+                    .map(team => ({
+                      label: team.name,
+                      value: String(row.scores[team.teamId]),
+                      color: team.color,
+                    }))}
+                />
               ) : null;
             }}
           />
@@ -144,27 +135,34 @@ export function BingoScoreChart({ rows, teams }: IBingoScoreChartProps) {
               strokeLinejoin="round"
               isAnimationActive={false}
               activeDot={{ r: 4, stroke: CHART_SURFACE, strokeWidth: 2 }}
-              dot={({ cx, cy, index }) =>
-                index === rows.length - 1 && cx != null && cy != null ? (
+              dot={false}
+            />
+          ))}
+          {teams.map(team => {
+            const pawn = images[team.teamId];
+            return (
+              <ReferenceDot
+                key={team.teamId}
+                x={last.at}
+                y={last.scores[team.teamId]}
+                isFront
+                shape={({ cx, cy }: { cx: number; cy: number }) => (
                   <image
-                    key={team.teamId}
-                    href={pawnSrc(team)}
+                    href={pawn}
                     x={cx - PAWN / 2 - pawnShift(team.teamId)}
                     y={cy - PAWN / 2}
                     width={PAWN}
                     height={PAWN}
                     style={
-                      isPixelArt(pawnSrc(team))
+                      isPixelArt(pawn)
                         ? { imageRendering: 'pixelated' }
                         : undefined
                     }
                   />
-                ) : (
-                  <g key={index} />
-                )
-              }
-            />
-          ))}
+                )}
+              />
+            );
+          })}
         </LineChart>
       </ResponsiveContainer>
     </Box>

@@ -58,9 +58,8 @@ import { isOpenBingo, SCREENSHOT_TYPES } from '~/utils/bingo-view';
 import {
   bingoTeamColors,
   MAX_TEAM_ICON_BYTES,
-  teamColorProblem,
+  parseTeamLook,
   teamIconPath,
-  teamIconProblem,
 } from '~/utils/bingo-teams';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
@@ -158,16 +157,24 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     // ids instead of failing the page, and no roster just means the member
     // typeahead only takes raw ids.
     const server = bingo?.event.guildId ?? guildId;
-    const [channels, roles, members, sources] = await Promise.all([
-      getGuildTextChannels(server).catch(() => [] as IGuildTextChannel[]),
-      getGuildRoles(server).catch(() => [] as IGuildRole[]),
-      getRoster().catch(() => [] as IPickerMember[]),
-      // The collection log, already cached for a day by its own pages. Without
-      // it the editor still takes item names typed by hand.
-      Promise.all([getClogCategories(), getClogItemNames()])
-        .then(([categories, names]) => dropSources(categories, names))
-        .catch(() => [] as IDropSource[]),
-    ]);
+    const [channels, roles, members, sources, maySetUpServer] =
+      await Promise.all([
+        getGuildTextChannels(server).catch(() => [] as IGuildTextChannel[]),
+        getGuildRoles(server).catch(() => [] as IGuildRole[]),
+        getRoster().catch(() => [] as IPickerMember[]),
+        // The collection log, already cached for a day by its own pages. Without
+        // it the editor still takes item names typed by hand.
+        Promise.all([getClogCategories(), getClogItemNames()])
+          .then(([categories, names]) => dropSources(categories, names))
+          .catch(() => [] as IDropSource[]),
+        // Setting a server up is for whoever the events service names, not for
+        // staff at large; asked only where there is a server to set up
+        !bingo && server !== HOME_GUILD_ID
+          ? getAdminCapabilities(user.discordId)
+              .then(capabilities => capabilities.serverSetup)
+              .catch(() => false)
+          : false,
+      ]);
     return {
       bingo,
       channels,
@@ -176,14 +183,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       dropSources: sources,
       guilds,
       guildId: server,
-      // Setting a server up is for whoever the events service names, not for
-      // staff at large; asked only where there is a server to set up
-      maySetUpServer:
-        !bingo && server !== HOME_GUILD_ID
-          ? await getAdminCapabilities(user.discordId)
-              .then(capabilities => capabilities.serverSetup)
-              .catch(() => false)
-          : false,
+      maySetUpServer,
       // Sanguine's own bingo is the one at /bingo while it is open
       publicPath: bingoPath(
         bingo && server !== HOME_GUILD_ID ? bingo.event.slug : undefined,
@@ -396,27 +396,11 @@ export async function action({ request, params }: ActionFunctionArgs) {
         await removeBingoTeam(ref, teamName, user.discordId);
         return { intent, errors: null };
       case 'teamlook': {
-        const color = String(formData.get('color') ?? '').toLowerCase();
-        // A colour input always sends one: only a changed one is the team's own
-        const picked = color !== formData.get('shownColor');
-        const upload = formData.get('icon');
-        const icon = upload instanceof File && upload.size > 0 ? upload : null;
-        const problems = [
-          picked ? teamColorProblem(color) : null,
-          icon ? teamIconProblem(icon) : null,
-        ].flatMap(problem => (problem ? [problem] : []));
-        if (problems.length > 0 || (!picked && !icon)) {
-          return data(
-            {
-              intent,
-              errors: problems.length
-                ? problems
-                : ['Pick another colour or a picture first.'],
-            },
-            { status: 400 },
-          );
+        const { color, icon, errors } = parseTeamLook(formData);
+        if (errors.length > 0) {
+          return data({ intent, errors }, { status: 400 });
         }
-        if (picked) {
+        if (color) {
           await updateBingoTeam(ref, teamName, { color }, user.discordId);
         }
         if (icon) {

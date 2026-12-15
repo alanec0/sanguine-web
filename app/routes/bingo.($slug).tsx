@@ -699,6 +699,9 @@ const START_TICK_MS = 30_000;
 // Room the notice takes above the board, which the board's height gives up
 const START_NOTICE_REM = 5;
 
+const noticeClass =
+  'mb-5 rounded-sm border border-osrs-gold/40 bg-osrs-gold/5 px-4 py-3';
+
 /**
  * Shown above a draft's board: when the bingo starts, in the viewer's own
  * timezone, with a countdown. Once the start time has passed it keeps asking the
@@ -738,7 +741,7 @@ function StartNotice({ event }: { event: IBingo['event'] }) {
     <Flex
       align="baseline"
       wrap="wrap"
-      className="mb-5 gap-x-4 gap-y-1 rounded-sm border border-osrs-gold/40 bg-osrs-gold/5 px-4 py-3"
+      className={`${noticeClass} gap-x-4 gap-y-1`}
     >
       <Text size="2" className="uppercase tracking-widest text-gray-500">
         {!plannedStart
@@ -911,11 +914,7 @@ function BingoBoards({
         {takingDrops && <ViewerBar viewer={viewer} teams={teams} slug={slug} />}
 
         {event.timeUp && (
-          <Text
-            as="p"
-            size="3"
-            className="mb-5 rounded-sm border border-osrs-gold/40 bg-osrs-gold/5 px-4 py-3 text-gray-300"
-          >
+          <Text as="p" size="3" className={`${noticeClass} text-gray-300`}>
             <span className="text-osrs-gold">Time is up.</span> No more drops
             are being taken. Staff are checking the last ones, and the final
             standings follow.
@@ -1112,6 +1111,12 @@ function BingoBoards({
 // A long bingo is a lot of drops: the latest ones answer "what happened to mine?"
 const YOUR_DROPS_SHOWN = 20;
 
+const DROP_STATUS = {
+  WAITING: { label: 'Waiting for approval', tone: 'text-gray-400' },
+  APPROVED: { label: 'Approved', tone: 'text-green-400' },
+  REJECTED: { label: 'Rejected', tone: 'text-sanguine-bright' },
+} as const;
+
 /** The signed-in visitor's own drops and what staff made of each, newest first. */
 function YourDrops({
   drops,
@@ -1179,21 +1184,10 @@ function YourDrops({
                 </Text>
               </Table.Cell>
               <Table.Cell>
-                {drop.status === 'WAITING' && (
-                  <Text size="2" className="text-gray-400">
-                    Waiting for approval
-                  </Text>
-                )}
-                {drop.status === 'APPROVED' && (
-                  <Text size="2" className="text-green-400">
-                    Approved
-                  </Text>
-                )}
-                {drop.status === 'REJECTED' && (
-                  <Text size="2" className="text-sanguine-bright">
-                    Rejected{drop.reason ? `: ${drop.reason}` : ''}
-                  </Text>
-                )}
+                <Text size="2" className={DROP_STATUS[drop.status].tone}>
+                  {DROP_STATUS[drop.status].label}
+                  {drop.reason ? `: ${drop.reason}` : ''}
+                </Text>
               </Table.Cell>
             </Table.Row>
           ))}

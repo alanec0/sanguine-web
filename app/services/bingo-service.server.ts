@@ -94,16 +94,16 @@ export interface IBingoDrop {
   approvedAt: string;
 }
 
-/**
- * A team and its board. Every team plays the same grid, but its progress is
- * its own: `tiles` is that team's state on each tile, in grid order.
- */
 /** A team's score from one moment on, until its next change */
 export interface IBingoScorePoint {
   at: string;
   points: number;
 }
 
+/**
+ * A team and its board. Every team plays the same grid, but its progress is
+ * its own: `tiles` is that team's state on each tile, in grid order.
+ */
 export interface IBingoStanding {
   teamId: string;
   name: string;
@@ -181,10 +181,11 @@ export interface IBingo {
   standings: IBingoStanding[];
 }
 
-const publicRead = async <T>(
+/** A public read of the events service: null for a 404, an error for any other failure. */
+const publicFetch = async (
   path: string,
   label: string,
-): Promise<T | null> => {
+): Promise<Response | null> => {
   const response = await trackOutbound('events-api', `GET ${label}`, () =>
     fetch(`${EVENTS_API_URL}${path}`, {
       signal: AbortSignal.timeout(EVENTS_API_TIMEOUT_MS),
@@ -196,8 +197,11 @@ const publicRead = async <T>(
   if (!response.ok) {
     throw new Error(`Events API returned ${response.status}`);
   }
-  return (await response.json()) as T;
+  return response;
 };
+
+const publicRead = async <T>(path: string, label: string): Promise<T | null> =>
+  ((await (await publicFetch(path, label))?.json()) ?? null) as T | null;
 
 /**
  * A bingo by slug, for as long as it exists (cancelled ones are gone). With no
@@ -225,33 +229,29 @@ export interface IBingoTeamIcon {
 const readTeamIcon = createCachedFetcher(
   'bingo-team-icon',
   async (teamId: string): Promise<IBingoTeamIcon | null> => {
-    const response = await trackOutbound(
-      'events-api',
-      'GET /teams/:id/icon',
-      () =>
-        fetch(`${EVENTS_API_URL}/teams/${teamId}/icon`, {
-          signal: AbortSignal.timeout(EVENTS_API_TIMEOUT_MS),
-        }),
+    const response = await publicFetch(
+      `/teams/${teamId}/icon`,
+      '/teams/:id/icon',
     );
-    if (response.status === 404) {
-      return null;
-    }
-    if (!response.ok) {
-      throw new Error(`Events API returned ${response.status}`);
-    }
-    return {
-      contentType: response.headers.get('content-type') ?? '',
-      version: (response.headers.get('etag') ?? '').replaceAll('"', ''),
-      data: new Uint8Array(await response.arrayBuffer()),
-    };
+    return (
+      response && {
+        contentType: response.headers.get('content-type') ?? '',
+        version: (response.headers.get('etag') ?? '').replaceAll('"', ''),
+        data: new Uint8Array(await response.arrayBuffer()),
+      }
+    );
   },
   { ttlMs: 60_000, maxEntries: 64 },
 );
 
-/** A bingo team's picture, or null when it has none. */
-export const getBingoTeamIcon = (
+/**
+ * A bingo team's picture, or null when it has none. Only what could be a team's
+ * id is asked of the events service.
+ */
+export const getBingoTeamIcon = async (
   teamId: string,
-): Promise<IBingoTeamIcon | null> => readTeamIcon(teamId);
+): Promise<IBingoTeamIcon | null> =>
+  /^[0-9a-f]{24}$/i.test(teamId) ? readTeamIcon(teamId) : null;
 
 /** Every bingo that was not cancelled, newest first, in whichever server it ran. */
 export const getBingos = async (): Promise<IBingoEvent[]> =>

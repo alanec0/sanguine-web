@@ -1,4 +1,5 @@
 import { Flex } from '@radix-ui/themes';
+import { isPixelArt } from '~/utils/bingo-teams';
 
 export interface IChipOption {
   key: string;
@@ -42,7 +43,7 @@ export function ChipGroup({ options, value, onChange }: IChipGroupProps) {
                 height={16}
                 // Sized in CSS too: `height: auto` would let a tall icon
                 // stretch its chip
-                className="h-4 w-4 shrink-0 object-contain [image-rendering:pixelated]"
+                className={`h-4 w-4 shrink-0 object-contain ${isPixelArt(option.iconSrc) ? '[image-rendering:pixelated]' : ''}`}
               />
             )}
             {option.label}

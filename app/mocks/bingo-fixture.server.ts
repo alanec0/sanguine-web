@@ -343,9 +343,9 @@ const standing = (
 
 type UnrankedStanding = Omit<IAdminBingoStanding, 'rank'>;
 
-// Level teams share a rank, as the API serves it
 export const MOCK_ICON_VERSION = 'mock0000000000001';
 
+// Level teams share a rank, as the API serves it
 const ranked = (teams: UnrankedStanding[]): IAdminBingoStanding[] =>
   [...teams]
     .sort((a, b) => b.points - a.points)

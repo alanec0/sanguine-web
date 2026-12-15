@@ -1,4 +1,4 @@
-import type dayjs from 'dayjs';
+import type { DayjsFactory } from './dayjs';
 
 const HOUR_MS = 60 * 60 * 1000;
 // Gaps a reader takes in at a glance: hours, half days, days, weeks
@@ -18,7 +18,7 @@ export interface ITimeTicks {
 export const timeTicks = (
   from: number,
   to: number,
-  day: (date: number) => dayjs.Dayjs,
+  day: DayjsFactory,
 ): ITimeTicks => {
   const hours =
     STEP_HOURS.find(step => (to - from) / (step * HOUR_MS) <= MOST_TICKS) ??

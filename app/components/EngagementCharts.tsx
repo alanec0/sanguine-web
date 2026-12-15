@@ -1,6 +1,13 @@
 import { Box, Flex, Text } from '@radix-ui/themes';
 import { Fragment } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
+import { TooltipBox } from '~/components/TooltipBox';
+import {
+  CHART_CURSOR,
+  CHART_GRID,
+  CHART_SURFACE,
+  CHART_TICK,
+} from '~/utils/chart-theme';
 import { jumpToSection } from '~/utils/jump-to-section';
 import {
   Bar,
@@ -22,8 +29,6 @@ import {
 // Marks stay thin, gridlines are solid hairlines one step off the surface, values are direct
 // labelled at the bar tip or in the multiple's title, and every chart has a table twin.
 
-/** The page surface the charts sit on (Radix dark), used for the surface ring on markers. */
-export const CHART_SURFACE = '#111113';
 /** Single-series hue: the site's readable red, validated at >= 3:1 on the surface. */
 export const CHART_HUE = '#E2564A';
 /**
@@ -32,21 +37,8 @@ export const CHART_HUE = '#E2564A';
  */
 export const COMPOSITION_HUES = ['#E2564A', '#3987e5', '#c98500', '#199e70'];
 
-export const CHART_GRID = '#1F2937';
-export const CHART_TICK = { fill: '#9CA3AF', fontSize: 14 };
-const GRID = CHART_GRID;
-const TICK = CHART_TICK;
 const VALUE_LABEL = { fill: '#E5E7EB', fontSize: 14 };
 const BAR_SIZE = 20;
-
-interface ITooltipRow {
-  label: string;
-  value: string;
-}
-
-interface ITooltipBoxProps {
-  rows: ITooltipRow[];
-}
 
 interface ITipLabelProps {
   x?: number | string;
@@ -71,18 +63,6 @@ const TipLabel = ({ x, y, width, height, value }: ITipLabelProps) => (
   >
     {value}
   </text>
-);
-
-/** Dark, square tooltip: value leads, label follows. */
-const TooltipBox = ({ rows }: ITooltipBoxProps) => (
-  <Box className="rounded-sm border border-gray-700 bg-[#1a1a1e] px-2 py-1 text-sm shadow-none">
-    {rows.map(row => (
-      <Flex key={row.label} gap="2" align="baseline">
-        <span className="text-gray-100">{row.value}</span>
-        <span className="text-gray-400">{row.label}</span>
-      </Flex>
-    ))}
-  </Box>
 );
 
 export interface IBarRow {
@@ -128,7 +108,7 @@ export function HorizontalBars({
           type="category"
           dataKey="label"
           width={labelWidth}
-          tick={TICK}
+          tick={CHART_TICK}
           axisLine={false}
           tickLine={false}
           interval={0}
@@ -209,7 +189,7 @@ export function SmallMultiples({
                 <CartesianGrid
                   horizontal
                   vertical={false}
-                  stroke={GRID}
+                  stroke={CHART_GRID}
                   strokeWidth={1}
                 />
                 <XAxis
@@ -222,7 +202,7 @@ export function SmallMultiples({
                 />
                 <YAxis hide domain={[0, Math.max(1, max)]} />
                 <Tooltip
-                  cursor={{ stroke: '#4B5563', strokeWidth: 1 }}
+                  cursor={CHART_CURSOR}
                   content={({ active, payload, label }) =>
                     active && payload && payload.length > 0 ? (
                       <TooltipBox
@@ -526,7 +506,7 @@ export function DivergingBars({
           <CartesianGrid
             horizontal
             vertical={false}
-            stroke={GRID}
+            stroke={CHART_GRID}
             strokeWidth={1}
           />
           <XAxis
@@ -615,7 +595,7 @@ export function Histogram({ buckets, unit }: IHistogramProps) {
         <CartesianGrid
           horizontal
           vertical={false}
-          stroke={GRID}
+          stroke={CHART_GRID}
           strokeWidth={1}
         />
         <XAxis

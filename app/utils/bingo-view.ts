@@ -7,6 +7,7 @@ import type {
   IBingoLine,
   IBingoTeamLine,
 } from '~/services/bingo-service.server';
+import type { IBingoSubmission } from '~/services/events-admin-service.server';
 
 /**
  * A bingo's event as a page may show it. Loaders read the admin payload, whose
@@ -58,26 +59,21 @@ export const viewerTeam = <T extends { memberDiscordIds: string[] }>(
   null;
 
 /** One of the visitor's own drops, as their list shows it: nobody's id in it */
-export interface IViewerDrop {
-  tileIndex: number;
-  item: string | null;
-  note: string | null;
-  submittedAt: string;
-  status: 'WAITING' | 'APPROVED' | 'REJECTED';
-  reason: string | null;
-}
+export type IViewerDrop = Pick<
+  IBingoSubmission,
+  'tileIndex' | 'item' | 'submittedAt' | 'status' | 'reason'
+>;
 
 /** The drops one player sent in, out of everything their team did; newest first. */
 export const viewerDrops = (
-  submissions: (IViewerDrop & { submittedByDiscordId: string })[],
+  submissions: IBingoSubmission[],
   discordId: string,
 ): IViewerDrop[] =>
   submissions
     .filter(submission => submission.submittedByDiscordId === discordId)
-    .map(({ tileIndex, item, note, submittedAt, status, reason }) => ({
+    .map(({ tileIndex, item, submittedAt, status, reason }) => ({
       tileIndex,
       item,
-      note,
       submittedAt,
       status,
       reason,

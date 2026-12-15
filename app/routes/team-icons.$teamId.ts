@@ -7,12 +7,7 @@ import { getBingoTeamIcon } from '~/services/bingo-service.server';
  * version it has, it may be kept for good.
  */
 export async function loader({ params, request }: LoaderFunctionArgs) {
-  const teamId = params.teamId ?? '';
-  // Letters and digits only go into the events service's address; whether it is
-  // a team is that service's call
-  const icon = /^[0-9a-z]+$/i.test(teamId)
-    ? await getBingoTeamIcon(teamId).catch(() => null)
-    : null;
+  const icon = await getBingoTeamIcon(params.teamId ?? '').catch(() => null);
   if (!icon) {
     return new Response(null, { status: 404 });
   }

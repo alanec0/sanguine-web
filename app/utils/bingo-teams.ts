@@ -1,4 +1,5 @@
 import { SCREENSHOT_TYPES } from './bingo-view';
+import { CHART_SURFACE } from './chart-theme';
 import {
   assignTeamColors,
   BINGO_TEAM_COLORS,
@@ -7,6 +8,8 @@ import {
 
 /** The events service's own cap on a team's picture */
 export const MAX_TEAM_ICON_BYTES = 256 * 1024;
+
+const TEAM_ICONS = '/team-icons/';
 
 /**
  * Where a team's picture is served, or null when it has none. The version is
@@ -17,7 +20,10 @@ export const teamIconPath = (team: {
   teamId: string;
   iconVersion?: string | null;
 }): string | null =>
-  team.iconVersion ? `/team-icons/${team.teamId}?v=${team.iconVersion}` : null;
+  team.iconVersion ? `${TEAM_ICONS}${team.teamId}?v=${team.iconVersion}` : null;
+
+/** The site's own icons are pixel art; a picture staff uploaded may be anything. */
+export const isPixelArt = (src: string): boolean => !src.startsWith(TEAM_ICONS);
 
 /**
  * Each bingo team's colour: the one staff gave it, else its place in the site's
@@ -48,12 +54,6 @@ export const bingoTeamImages = (
   );
 };
 
-/** The god symbols are pixel art; a picture staff uploaded may be anything. */
-export const isPixelArt = (src: string): boolean =>
-  src.startsWith('/god-symbols/');
-
-// The page a team's colour is drawn on (borders, tile fills, chart lines)
-const PAGE = '#111113';
 // 3:1, what WCAG asks of a graphic against its background
 const LEAST_CONTRAST = 3;
 
@@ -69,9 +69,33 @@ export const teamColorProblem = (color: string): string | null => {
   if (!/^#[0-9a-f]{6}$/i.test(color)) {
     return 'Pick a colour.';
   }
-  return (luminance(color) + 0.05) / (luminance(PAGE) + 0.05) < LEAST_CONTRAST
+  return (luminance(color) + 0.05) / (luminance(CHART_SURFACE) + 0.05) <
+    LEAST_CONTRAST
     ? 'That colour is too dark to show on the page. Pick a lighter one.'
     : null;
+};
+
+/**
+ * What a team's colour and picture form asks for. A colour input always sends a
+ * colour, so only one other than the colour it was shown with is the team's own.
+ */
+export const parseTeamLook = (
+  formData: FormData,
+): { color: string | null; icon: File | null; errors: string[] } => {
+  const color = String(formData.get('color') ?? '').toLowerCase();
+  const picked = color !== formData.get('shownColor');
+  const upload = formData.get('icon');
+  const icon = upload instanceof File && upload.size > 0 ? upload : null;
+  const problems = [
+    picked ? teamColorProblem(color) : null,
+    icon ? teamIconProblem(icon) : null,
+  ].flatMap(problem => (problem ? [problem] : []));
+  return {
+    color: picked ? color : null,
+    icon,
+    errors:
+      picked || icon ? problems : ['Pick another colour or a picture first.'],
+  };
 };
 
 /** What is wrong with a picture picked for a team, or null when it will do. */

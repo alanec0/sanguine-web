@@ -6,6 +6,7 @@ import {
   teamIconProblem,
   bingoTeamImages,
   isPixelArt,
+  parseTeamLook,
 } from './bingo-teams';
 import { BINGO_TEAM_COLORS } from './tile-race-teams';
 
@@ -74,5 +75,49 @@ describe('teamColorProblem', () => {
     expect(teamColorProblem('#3a1010')).toMatch(/too dark/);
     expect(teamColorProblem('teal')).toBe('Pick a colour.');
     expect(teamColorProblem('')).toBe('Pick a colour.');
+  });
+});
+
+describe('parseTeamLook', () => {
+  const form = (fields: Record<string, string | File>) => {
+    const formData = new FormData();
+    Object.entries(fields).forEach(([name, value]) =>
+      formData.set(name, value),
+    );
+    return formData;
+  };
+  const crest = new File(['pixels'], 'crest.png', { type: 'image/png' });
+
+  it('takes a colour only when it is not the one the form was shown with', () => {
+    expect(
+      parseTeamLook(form({ color: '#4FA69A', shownColor: '#e2564a' })),
+    ).toEqual({ color: '#4fa69a', icon: null, errors: [] });
+    expect(
+      parseTeamLook(
+        form({ color: '#e2564a', shownColor: '#e2564a', icon: crest }),
+      ),
+    ).toMatchObject({ color: null, icon: crest, errors: [] });
+  });
+
+  it('refuses a form that changes nothing, and names what is wrong with one that does', () => {
+    const empty = new File([], '', { type: 'application/octet-stream' });
+
+    expect(
+      parseTeamLook(
+        form({ color: '#e2564a', shownColor: '#e2564a', icon: empty }),
+      ).errors,
+    ).toEqual(['Pick another colour or a picture first.']);
+    expect(
+      parseTeamLook(
+        form({
+          color: '#050505',
+          shownColor: '#e2564a',
+          icon: new File(['<svg/>'], 'crest.svg', { type: 'image/svg+xml' }),
+        }),
+      ).errors,
+    ).toEqual([
+      'That colour is too dark to show on the page. Pick a lighter one.',
+      'The picture must be a PNG, JPEG, WebP or GIF.',
+    ]);
   });
 });
