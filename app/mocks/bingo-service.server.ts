@@ -1,8 +1,14 @@
-import type { IBingo, IBingoEvent } from '../services/bingo-service.server';
+import { readFile } from 'node:fs/promises';
+import type {
+  IBingo,
+  IBingoEvent,
+  IBingoTeamIcon,
+} from '../services/bingo-service.server';
 import type { IAdminBingo } from '../services/events-admin-service.server';
 import { HOME_BINGO_REF } from '../utils/bingo-ref';
 import { publicBingoEvent } from '../utils/bingo-view';
 import {
+  MOCK_ICON_VERSION,
   mockAdminBingo,
   mockDraftAdminBingo,
   mockMultiClanAdminBingo,
@@ -49,6 +55,8 @@ const toPublic = (bingo: IAdminBingo): IBingo => ({
     tiles: bingo.board.revealed === false ? [] : standing.tiles,
     lines: standing.lines,
     timeline: standing.timeline,
+    color: standing.color,
+    iconVersion: standing.iconVersion,
     approvedDrops: standing.approvedDrops.map(drop => ({
       tileId: drop.tileId,
       tileIndex: drop.tileIndex,
@@ -96,6 +104,13 @@ export const getBingo = async (
       : mockBingos().find(({ event }) => event.slug === ref);
   return bingo ? toPublic(bingo) : null;
 };
+
+// The clan's own scythe stands in for any uploaded picture
+export const getBingoTeamIcon = async (): Promise<IBingoTeamIcon> => ({
+  contentType: 'image/png',
+  version: MOCK_ICON_VERSION,
+  data: await readFile('public/sanguine_icon_small.png'),
+});
 
 export const getBingos = async (): Promise<IBingoEvent[]> =>
   mockBingos().map(({ event }) => publicBingoEvent(event));

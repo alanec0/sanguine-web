@@ -13,9 +13,10 @@ import {
   CHART_SURFACE,
   CHART_TICK,
 } from '~/components/EngagementCharts';
-import { TeamToken } from '~/components/TeamToken';
+import { TeamToken, useTeamImages } from '~/components/TeamToken';
 import type { IScoreRow } from '~/utils/bingo-stats';
 import { useLocalDayjs } from '~/utils/dayjs';
+import { isPixelArt } from '~/utils/bingo-teams';
 import { godSymbolSrc } from '~/utils/tile-race-teams';
 import { timeTicks } from '~/utils/time-ticks';
 
@@ -35,11 +36,15 @@ const PAWN = 16;
 
 /**
  * The race so far: one stepped line per team, since a score jumps when a drop is
- * approved and holds until the next. A line ends in its team's pawn, so no line is
- * known by its colour alone; hovering reads every team's score at that moment.
+ * approved and holds until the next. A line ends in its team's picture or pawn, so
+ * no line is known by its colour alone; hovering reads every team's score at that
+ * moment.
  */
 export function BingoScoreChart({ rows, teams }: IBingoScoreChartProps) {
   const day = useLocalDayjs();
+  const images = useTeamImages();
+  const pawnSrc = (team: IChartTeam) =>
+    images[team.teamId] ?? godSymbolSrc(team.color);
   const first = rows[0].at;
   const last = rows[rows.length - 1];
   const axis = timeTicks(first, last.at, day);
@@ -58,7 +63,12 @@ export function BingoScoreChart({ rows, teams }: IBingoScoreChartProps) {
       <Flex gap="4" wrap="wrap" mb="2">
         {teams.map(team => (
           <Flex key={team.teamId} align="center" gap="2">
-            <TeamToken name={team.name} color={team.color} size="sm" />
+            <TeamToken
+              name={team.name}
+              color={team.color}
+              size="sm"
+              teamId={team.teamId}
+            />
             <Text size="2" className="text-gray-300">
               {team.name}
             </Text>
@@ -138,12 +148,16 @@ export function BingoScoreChart({ rows, teams }: IBingoScoreChartProps) {
                 index === rows.length - 1 && cx != null && cy != null ? (
                   <image
                     key={team.teamId}
-                    href={godSymbolSrc(team.color)}
+                    href={pawnSrc(team)}
                     x={cx - PAWN / 2 - pawnShift(team.teamId)}
                     y={cy - PAWN / 2}
                     width={PAWN}
                     height={PAWN}
-                    style={{ imageRendering: 'pixelated' }}
+                    style={
+                      isPixelArt(pawnSrc(team))
+                        ? { imageRendering: 'pixelated' }
+                        : undefined
+                    }
                   />
                 ) : (
                   <g key={index} />

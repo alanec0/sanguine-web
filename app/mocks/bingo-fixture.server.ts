@@ -344,6 +344,8 @@ const standing = (
 type UnrankedStanding = Omit<IAdminBingoStanding, 'rank'>;
 
 // Level teams share a rank, as the API serves it
+export const MOCK_ICON_VERSION = 'mock0000000000001';
+
 const ranked = (teams: UnrankedStanding[]): IAdminBingoStanding[] =>
   [...teams]
     .sort((a, b) => b.points - a.points)
@@ -490,26 +492,34 @@ export const mockMultiClanAdminBingo: IAdminBingo = {
     rosterFromRoles: true,
   },
   standings: ranked([
-    standing(
-      'b1n9team000000000000011',
-      'Sanguine',
-      roster(0, 3),
-      { 0: 2, 6: 1, 12: 1, 18: 2 },
-      { 3: 1 },
-      '310000000000000002',
-      Object.fromEntries(
-        MOCK_USERS.slice(0, 3).map(u => [u.discordId, u.nickname]),
+    // A clan with its own picture
+    {
+      ...standing(
+        'b1n9team000000000000011',
+        'Sanguine',
+        roster(0, 3),
+        { 0: 2, 6: 1, 12: 1, 18: 2 },
+        { 3: 1 },
+        '310000000000000002',
+        Object.fromEntries(
+          MOCK_USERS.slice(0, 3).map(u => [u.discordId, u.nickname]),
+        ),
       ),
-    ),
-    standing(
-      'b1n9team000000000000012',
-      'Oblivion',
-      Object.keys(OBLIVION),
-      { 1: 1, 2: 3, 7: 1, 24: 1 },
-      {},
-      '310000000000000003',
-      OBLIVION,
-    ),
+      iconVersion: MOCK_ICON_VERSION,
+    },
+    // One with a colour staff picked and no picture
+    {
+      ...standing(
+        'b1n9team000000000000012',
+        'Oblivion',
+        Object.keys(OBLIVION),
+        { 1: 1, 2: 3, 7: 1, 24: 1 },
+        {},
+        '310000000000000003',
+        OBLIVION,
+      ),
+      color: '#e0913f',
+    },
     // A team whose role the events service made; nobody has scored yet
     standing(
       'b1n9team000000000000013',

@@ -169,6 +169,10 @@ export const updateBingoTeam = (
   patch: { name?: string; memberDiscordIds?: string[]; roleId?: string },
 ) => updateTeam(name, patch);
 export const removeBingoTeam = () => ok({ removed: true });
+export const setBingoTeamIcon = (_ref: string, name: string) =>
+  ok({ name, iconVersion: 'mock0000000000002' as string | null });
+export const removeBingoTeamIcon = (_ref: string, name: string) =>
+  ok({ name, iconVersion: null as string | null });
 export const setBingoTileProgress = (
   _ref: string,
   name: string,

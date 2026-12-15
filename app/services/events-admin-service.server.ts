@@ -527,8 +527,13 @@ export const addBingoTeam = (
 export const updateBingoTeam = (
   ref: string,
   name: string,
-  // The role can be swapped, not cleared
-  patch: { name?: string; memberDiscordIds?: string[]; roleId?: string },
+  // The role can be swapped, not cleared; a null colour goes back to the site's
+  patch: {
+    name?: string;
+    memberDiscordIds?: string[];
+    roleId?: string;
+    color?: string | null;
+  },
   actingUserId: string,
 ) =>
   adminRequest<{
@@ -540,6 +545,34 @@ export const updateBingoTeam = (
     actingUserId,
     body: patch,
   });
+
+const teamIconUrl = (ref: string, name: string) =>
+  bingoUrl(ref, `/teams/${encodeURIComponent(name)}/icon`);
+
+/** Give a team its picture: a PNG, JPEG, WebP or GIF of 256 KB at most. */
+export const setBingoTeamIcon = (
+  ref: string,
+  name: string,
+  icon: File,
+  actingUserId: string,
+) => {
+  const form = new FormData();
+  form.append('icon', icon);
+  return adminRequest<{ name: string; iconVersion: string | null }>(
+    teamIconUrl(ref, name),
+    { method: 'PUT', actingUserId, form },
+  );
+};
+
+export const removeBingoTeamIcon = (
+  ref: string,
+  name: string,
+  actingUserId: string,
+) =>
+  adminRequest<{ name: string; iconVersion: string | null }>(
+    teamIconUrl(ref, name),
+    { method: 'DELETE', actingUserId },
+  );
 
 export const removeBingoTeam = (
   ref: string,

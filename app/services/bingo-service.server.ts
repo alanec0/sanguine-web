@@ -2,6 +2,7 @@ import * as process from 'process';
 import { trackOutbound } from '~/utils/outbound.server';
 import type { IBingoTileItem } from '~/utils/bingo-board';
 import { HOME_BINGO_REF } from '~/utils/bingo-ref';
+import { createCachedFetcher } from '~/utils/cached-fetcher';
 
 /**
  * Client for the sanguine-events public bingo endpoints (no auth). This module
@@ -120,6 +121,10 @@ export interface IBingoStanding {
   /** The score after each change to it, oldest first. Absent on older API deploys. */
   timeline?: IBingoScorePoint[];
   approvedDrops: IBingoDrop[];
+  /** The colour staff gave the team ("#rrggbb"); null or absent, the site picks */
+  color?: string | null;
+  /** Set when the team has a picture: see `teamIconPath` */
+  iconVersion?: string | null;
 }
 
 /** A bingo without its board or standings: the `event` of a bingo, and one entry of the list. */
@@ -206,6 +211,47 @@ export const getBingo = (
     `/bingos/${encodeURIComponent(ref)}`,
     ref === HOME_BINGO_REF ? '/bingos/current' : '/bingos/:ref',
   );
+
+export interface IBingoTeamIcon {
+  contentType: string;
+  /** The `iconVersion` these bytes are */
+  version: string;
+  data: Uint8Array;
+}
+
+// A picture changes only when staff upload another, which the page learns from
+// the bingo itself (a new version, a new address): a minute here just keeps a
+// crowd's first view from being one read each.
+const readTeamIcon = createCachedFetcher(
+  'bingo-team-icon',
+  async (teamId: string): Promise<IBingoTeamIcon | null> => {
+    const response = await trackOutbound(
+      'events-api',
+      'GET /teams/:id/icon',
+      () =>
+        fetch(`${EVENTS_API_URL}/teams/${teamId}/icon`, {
+          signal: AbortSignal.timeout(EVENTS_API_TIMEOUT_MS),
+        }),
+    );
+    if (response.status === 404) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new Error(`Events API returned ${response.status}`);
+    }
+    return {
+      contentType: response.headers.get('content-type') ?? '',
+      version: (response.headers.get('etag') ?? '').replaceAll('"', ''),
+      data: new Uint8Array(await response.arrayBuffer()),
+    };
+  },
+  { ttlMs: 60_000, maxEntries: 64 },
+);
+
+/** A bingo team's picture, or null when it has none. */
+export const getBingoTeamIcon = (
+  teamId: string,
+): Promise<IBingoTeamIcon | null> => readTeamIcon(teamId);
 
 /** Every bingo that was not cancelled, newest first, in whichever server it ran. */
 export const getBingos = async (): Promise<IBingoEvent[]> =>

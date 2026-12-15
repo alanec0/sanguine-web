@@ -30,6 +30,8 @@ import {
   setUpEventServer,
   IAdminBingo,
   removeBingoTeam,
+  removeBingoTeamIcon,
+  setBingoTeamIcon,
   setBingoTileProgress,
   startBingo,
   updateBingoBoard,
@@ -51,7 +53,14 @@ import {
 } from '~/services/temple-api-service.server';
 import { dropSources, IDropSource } from '~/utils/bingo-drop-sources';
 import { adminBingoPath, bingoPath, bingoRef } from '~/utils/bingo-ref';
-import { isOpenBingo } from '~/utils/bingo-view';
+import { isOpenBingo, SCREENSHOT_TYPES } from '~/utils/bingo-view';
+import {
+  bingoTeamColors,
+  MAX_TEAM_ICON_BYTES,
+  teamColorProblem,
+  teamIconPath,
+  teamIconProblem,
+} from '~/utils/bingo-teams';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
   parseBingoPage,
@@ -385,6 +394,41 @@ export async function action({ request, params }: ActionFunctionArgs) {
       }
       case 'removeteam':
         await removeBingoTeam(ref, teamName, user.discordId);
+        return { intent, errors: null };
+      case 'teamlook': {
+        const color = String(formData.get('color') ?? '').toLowerCase();
+        // A colour input always sends one: only a changed one is the team's own
+        const picked = color !== formData.get('shownColor');
+        const upload = formData.get('icon');
+        const icon = upload instanceof File && upload.size > 0 ? upload : null;
+        const problems = [
+          picked ? teamColorProblem(color) : null,
+          icon ? teamIconProblem(icon) : null,
+        ].flatMap(problem => (problem ? [problem] : []));
+        if (problems.length > 0 || (!picked && !icon)) {
+          return data(
+            {
+              intent,
+              errors: problems.length
+                ? problems
+                : ['Pick another colour or a picture first.'],
+            },
+            { status: 400 },
+          );
+        }
+        if (picked) {
+          await updateBingoTeam(ref, teamName, { color }, user.discordId);
+        }
+        if (icon) {
+          await setBingoTeamIcon(ref, teamName, icon, user.discordId);
+        }
+        return { intent, errors: null };
+      }
+      case 'clearteamcolor':
+        await updateBingoTeam(ref, teamName, { color: null }, user.discordId);
+        return { intent, errors: null };
+      case 'removeteamicon':
+        await removeBingoTeamIcon(ref, teamName, user.discordId);
         return { intent, errors: null };
       case 'updatesettings': {
         // The end is posted only when its field was changed
@@ -882,6 +926,7 @@ function BingoDashboard({
   const pendingIntent = usePendingIntent();
   const submitting = pendingIntent !== null;
   const { event, board, standings } = bingo;
+  const colorByTeamId = bingoTeamColors(standings);
   const channelName = (id: string) =>
     `#${channels.find(channel => channel.id === id)?.name ?? id}`;
   const approverRole = roles.find(role => role.id === event.approverRoleId);
@@ -1142,6 +1187,7 @@ function BingoDashboard({
                   roles={roles}
                   members={members}
                   fromRoles={event.rosterFromRoles}
+                  color={colorByTeamId[standing.teamId]}
                 />
               ))}
             </Table.Body>
@@ -1176,6 +1222,7 @@ function TeamRow({
   roles,
   members,
   fromRoles,
+  color,
 }: {
   standing: IAdminBingo['standings'][number];
   board: IAdminBingo['board'];
@@ -1184,6 +1231,8 @@ function TeamRow({
   members: IPickerMember[];
   /** The roster follows the team's Discord role */
   fromRoles: boolean;
+  /** The colour the public pages draw the team in */
+  color: string;
 }) {
   const fetcher = useFetcher<typeof action>();
   const busy = fetcher.state !== 'idle';
@@ -1344,10 +1393,124 @@ function TeamRow({
                 {rowIntent === 'editteam' ? 'Saving…' : 'Save team'}
               </Button>
             </fetcher.Form>
+            <TeamLookForm
+              fetcher={fetcher}
+              standing={standing}
+              color={color}
+              busy={busy}
+              rowIntent={rowIntent}
+            />
           </Table.Cell>
         </Table.Row>
       )}
     </>
+  );
+}
+
+/**
+ * How the public pages draw a team: its colour, and a picture (a clan's crest)
+ * that stands in for the god symbol the site would otherwise give it.
+ */
+function TeamLookForm({
+  fetcher,
+  standing,
+  color,
+  busy,
+  rowIntent,
+}: {
+  fetcher: ReturnType<typeof useFetcher<typeof action>>;
+  standing: IAdminBingo['standings'][number];
+  color: string;
+  busy: boolean;
+  rowIntent: string | null;
+}) {
+  const icon = teamIconPath(standing);
+  const colorId = `color-${standing.teamId}`;
+  const iconId = `icon-${standing.teamId}`;
+
+  return (
+    <fetcher.Form
+      method="post"
+      encType="multipart/form-data"
+      className="mt-2 flex max-w-xl flex-col gap-3 border-t border-gray-800 py-3"
+    >
+      <input type="hidden" name="team" value={standing.name} />
+      <input type="hidden" name="shownColor" value={color.toLowerCase()} />
+      <Text size="3" className="text-osrs-orange">
+        Colour and picture
+      </Text>
+      <Flex gap="4" wrap="wrap" align="end">
+        <div className={fieldClass}>
+          <Label htmlFor={colorId}>Colour</Label>
+          <input
+            id={colorId}
+            type="color"
+            name="color"
+            defaultValue={color.toLowerCase()}
+            className="h-10 w-16 cursor-pointer rounded-sm border border-gray-600 bg-gray-900 p-1"
+          />
+        </div>
+        <div className={fieldClass}>
+          <Label htmlFor={iconId}>Picture</Label>
+          <Flex align="center" gap="2">
+            {icon && (
+              <img
+                src={icon}
+                alt={`${standing.name}'s crest`}
+                className="h-10 w-10 rounded-sm border border-gray-600 bg-[#111113] object-contain p-0.5"
+              />
+            )}
+            <input
+              id={iconId}
+              type="file"
+              name="icon"
+              accept={SCREENSHOT_TYPES.join(',')}
+              className="max-w-full text-base text-gray-300 file:mr-3 file:cursor-pointer file:rounded-sm file:border file:border-gray-600 file:bg-gray-800 file:px-3 file:py-1.5 file:text-gray-100"
+            />
+          </Flex>
+        </div>
+      </Flex>
+      <Text as="p" size="2" className="text-gray-500">
+        The picture stands in for the team&apos;s symbol on the board, the stats
+        and the score chart: a square PNG, JPEG, WebP or GIF,{' '}
+        {MAX_TEAM_ICON_BYTES / 1024} KB at most.
+        {!standing.color && ' The colour shown is the one the site picked.'}
+      </Text>
+      <Flex gap="2" wrap="wrap">
+        <Button
+          variant="primary"
+          type="submit"
+          name="intent"
+          value="teamlook"
+          disabled={busy}
+          loading={rowIntent === 'teamlook'}
+        >
+          Save colour and picture
+        </Button>
+        {standing.color && (
+          <Button
+            type="submit"
+            name="intent"
+            value="clearteamcolor"
+            disabled={busy}
+            loading={rowIntent === 'clearteamcolor'}
+          >
+            Use the site&apos;s colour
+          </Button>
+        )}
+        {icon && (
+          <Button
+            type="submit"
+            name="intent"
+            value="removeteamicon"
+            disabled={busy}
+            loading={rowIntent === 'removeteamicon'}
+          >
+            Remove picture
+          </Button>
+        )}
+      </Flex>
+    </fetcher.Form>
   );
 }
 

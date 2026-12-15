@@ -82,6 +82,7 @@ export function BingoDropToast({
                   <TeamToken
                     name={team.name}
                     color={colorByTeamId[team.teamId]}
+                    teamId={team.teamId}
                   />
                   <span className="min-w-0 text-xl leading-tight text-gray-300">
                     {drop.submittedBy && (
