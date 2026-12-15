@@ -10,7 +10,7 @@ import {
 import { Box, Container, Flex, Text } from '@radix-ui/themes';
 import { Button } from '~/components/button';
 import { requireStaff } from '~/services/auth.server';
-import { isTabChange } from '~/utils/event-admin-forms';
+import { ADMIN_MAX_WIDTH, isTabChange } from '~/utils/event-admin-forms';
 
 // A screen's tabs change only the address, and every screen guards itself
 export const shouldRevalidate: ShouldRevalidateFunction = args =>
@@ -28,7 +28,7 @@ export default function AdminLayout() {
   const { user } = useLoaderData<typeof loader>();
 
   return (
-    <Container size="4" mt="3" pb="6" px="4">
+    <Container size="4" maxWidth={ADMIN_MAX_WIDTH} mt="3" pb="6" px="4">
       <Flex
         align="center"
         justify="between"

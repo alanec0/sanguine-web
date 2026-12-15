@@ -2,6 +2,7 @@ import { useNavigation } from 'react-router';
 import { useSpinDelay } from 'spin-delay';
 import { Container, Flex, Box } from '@radix-ui/themes';
 import { useEffect } from 'react';
+import { ADMIN_MAX_WIDTH } from '~/utils/event-admin-forms';
 
 function RouteSkeletonLoader() {
   const transition = useNavigation();
@@ -1067,7 +1068,11 @@ function AboutSkeleton() {
 // zebra rows carrying button-sized ghosts.
 function AdminSkeleton() {
   return (
-    <Container size="4" className="min-h-full px-4 pt-3">
+    <Container
+      size="4"
+      maxWidth={ADMIN_MAX_WIDTH}
+      className="min-h-full px-4 pt-3"
+    >
       {/* Layout chrome: "Events admin" left; avatar, name, logout right */}
       <Flex
         align="center"

@@ -233,5 +233,8 @@ export const isTabChange = ({
   currentUrl.search !== nextUrl.search &&
   withoutTab(currentUrl) === withoutTab(nextUrl);
 
+/** Admin screens are working tools: wider than the public pages' reading width. */
+export const ADMIN_MAX_WIDTH = '1536px';
+
 /** How the admin screens write an event's start and end. */
 export const EVENT_DATE_FORMAT = 'ddd MMM D, YYYY [at] h:mm A';

@@ -85,8 +85,10 @@ export function BingoBoardBuilder({
     setSelected(target);
   };
 
+  // The board grows until it would no longer fit on screen under the navbar;
+  // the editor takes the rest
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_28rem]">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,max(36rem,calc(100vh_-_6.5rem)))_minmax(28rem,1fr)]">
       <Box className="overflow-x-auto">
         <div
           ref={gridRef}
