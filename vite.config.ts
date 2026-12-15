@@ -76,6 +76,9 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
 
+  // A mock dev server beside a real one would rewrite the dependency cache under it
+  cacheDir: mockMode ? 'node_modules/.vite-mock' : undefined,
+
   resolve: {
     alias: mockAliases,
   },
