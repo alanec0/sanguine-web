@@ -178,6 +178,33 @@ export const latestBingoDrops = <
     .slice(0, limit);
 
 /**
+ * The drops in `after` that `before` did not have, newest first: what a refresh
+ * of the page brought in. A drop is told apart by its team, when it was approved
+ * and what it was, never by its tile's place, which a board edit can move.
+ */
+export const newBingoDrops = <
+  TTeam extends {
+    teamId: string;
+    drops: { approvedAt: string; item: string | null }[];
+  },
+>(
+  before: TTeam[],
+  after: TTeam[],
+): { team: TTeam; drop: TTeam['drops'][number] }[] => {
+  const dropKey = ({
+    team,
+    drop,
+  }: {
+    team: TTeam;
+    drop: TTeam['drops'][number];
+  }) => [team.teamId, drop.approvedAt, drop.item].join('|');
+  const known = new Set(latestBingoDrops(before, Infinity).map(dropKey));
+  return latestBingoDrops(after, Infinity).filter(
+    entry => !known.has(dropKey(entry)),
+  );
+};
+
+/**
  * Who is in front, for the page header: "Reapers leads with 42 pts", or the
  * tie when the top teams are level. Null before anyone has scored.
  */

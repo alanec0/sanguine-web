@@ -70,7 +70,9 @@ import {
   plural,
 } from '~/utils/stats-format';
 import { pageMeta } from '~/utils/seo';
-import { bingoPath, bingoRef } from '~/utils/bingo-ref';
+import { bingoPath, bingoRef, HOME_BINGO_REF } from '~/utils/bingo-ref';
+import { createCachedFetcher } from '~/utils/cached-fetcher';
+import { useLiveRefresh } from '~/utils/use-live-refresh';
 import { publicBingoEvent } from '~/utils/bingo-view';
 
 export const meta: MetaFunction = ({ location }) =>
@@ -97,9 +99,9 @@ const dropsOf = (standing: {
     memberId: drop.submittedByDiscordId ?? null,
   }));
 
-export async function loader({ params }: LoaderFunctionArgs) {
+const loadStats = async (ref: string) => {
   // /bingo/stats is Sanguine's latest bingo; /bingo/<slug>/stats is that bingo
-  const { slug } = params;
+  const slug = ref === HOME_BINGO_REF ? undefined : ref;
   // The admin read carries rosters and a submitter per approved drop, and keeps
   // serving the last bingo after it ends. Without it (no service token, older
   // API) the public payload still gives drops per team and tile, just nobody's
@@ -113,8 +115,9 @@ export async function loader({ params }: LoaderFunctionArgs) {
     // typos are folded
     getItemNames().catch((): string[] => []),
   ]);
-  const bingo =
-    adminBingo ?? (await getBingo(bingoRef(slug)).catch(() => null));
+  // No answer at all from the events service is thrown, not read as "no bingo":
+  // the cache below then keeps serving the stats it last worked out
+  const bingo = adminBingo ?? (await getBingo(ref));
   if (!bingo || bingo.event.status === 'DRAFT') {
     return { stats: null, slug };
   }
@@ -251,7 +254,19 @@ export async function loader({ params }: LoaderFunctionArgs) {
       })),
     },
   };
-}
+};
+
+// The page refreshes itself, and the tally is the same for everyone: it is
+// worked out once every few seconds per bingo, however many have it open
+const readStats = createCachedFetcher('bingo-stats', loadStats, {
+  ttlMs: 10_000,
+});
+
+export const loader = ({ params }: LoaderFunctionArgs) =>
+  readStats(bingoRef(params.slug)).catch(() => ({
+    stats: null,
+    slug: params.slug,
+  }));
 
 type SortKey = 'name' | 'team' | 'drops' | 'score' | `metric:${string}`;
 
@@ -305,6 +320,8 @@ export default function BingoStats() {
         ? prev.filter(id => id !== memberId)
         : [...prev, memberId],
     );
+  // Drops keep coming while the bingo runs; a finished one no longer changes
+  useLiveRefresh(stats?.event.status === 'ACTIVE');
 
   if (!stats) {
     return (

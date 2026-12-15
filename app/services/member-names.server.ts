@@ -1,9 +1,34 @@
-import {
-  cleanNickname,
-  getNicknameMapByDiscordIds,
-} from '~/services/sanguine-service.server';
+import { cleanNickname } from '~/services/sanguine-service.server';
 import { getGuildMemberNames } from '~/services/discord-admin-service.server';
 import type { IAdminBingo } from '~/services/events-admin-service.server';
+import { getNicknames } from '~/data/nicknames';
+import { createCachedFetcher } from '~/utils/cached-fetcher';
+
+// A page that refreshes itself asks for the same names every time, so the clan's
+// whole (short) list is read once a minute, not a slice of it on every view
+const readNicknames = createCachedFetcher(
+  'clan-nicknames',
+  async (): Promise<Record<string, string>> =>
+    Object.fromEntries(
+      (await getNicknames())
+        .filter(row => row.nickname)
+        .map(row => [row.discordId, cleanNickname(row.nickname)]),
+    ),
+  { ttlMs: 60_000 },
+);
+
+/** Clan nicknames by Discord id; an id the clan has no record of is left out. */
+const getClanNicknames = async (
+  discordIds: string[],
+): Promise<Record<string, string>> => {
+  if (discordIds.length === 0) {
+    return {};
+  }
+  const all = await readNicknames('all');
+  return Object.fromEntries(
+    discordIds.flatMap(id => (all[id] ? [[id, all[id]]] : [])),
+  );
+};
 
 // Each Discord lookup is its own request (cached per member afterwards), so one
 // page view never fans out further than this.
@@ -18,7 +43,7 @@ export const getMemberNameMap = async (
   discordIds: string[],
 ): Promise<Record<string, string>> => {
   // Names are decoration: a clan database hiccup must not take the page down
-  const nicknames = await getNicknameMapByDiscordIds(discordIds).catch(
+  const nicknames = await getClanNicknames(discordIds).catch(
     (): Record<string, string> => ({}),
   );
   const unnamed = discordIds
@@ -67,7 +92,7 @@ export const getBingoPeople = async (
     };
   }
   // No record, or no answer from the clan database: a guest either way
-  const nicknames = await getNicknameMapByDiscordIds(discordIds).catch(
+  const nicknames = await getClanNicknames(discordIds).catch(
     (): Record<string, string> => ({}),
   );
   const joinedAs: Record<string, string> = Object.assign(

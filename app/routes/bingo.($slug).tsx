@@ -30,6 +30,7 @@ import {
 import { eventsApiFailure } from '~/services/event-admin.server';
 import { allowUpload, getParticipantId } from '~/services/participant.server';
 import { audit } from '~/services/audit.server';
+import { BingoDropToast } from '~/components/BingoDropToast';
 import { DiscordSignIn } from '~/components/DiscordSignIn';
 import { Button } from '~/components/button';
 import { Input } from '~/components/input';
@@ -68,6 +69,7 @@ import {
   withAlpha,
 } from '~/utils/bingo-view';
 import { matchItems } from '~/utils/bingo-drop-sources';
+import { useLiveRefresh } from '~/utils/use-live-refresh';
 import dayjs, { useHydrated, useLocalDayjs } from '~/utils/dayjs';
 import { pageMeta } from '~/utils/seo';
 import { BINGO_COMPETITION_ID } from '~/utils/events-config';
@@ -350,7 +352,17 @@ const gridStyle = (size: number) => ({
 });
 
 export default function BingoRoute() {
-  const { bingo, unavailable, slug, viewer } = useLoaderData<typeof loader>();
+  const loaded = useLoaderData<typeof loader>();
+  // A refresh the events service did not answer (a deploy, a blip) keeps the
+  // board that is already showing; the next one that is answered replaces it
+  const [lastBoard, setLastBoard] = useState(loaded);
+  if (loaded.bingo && loaded !== lastBoard) {
+    setLastBoard(loaded);
+  }
+  const { bingo, unavailable, slug, viewer } =
+    loaded.unavailable && lastBoard.bingo && lastBoard.slug === loaded.slug
+      ? lastBoard
+      : loaded;
   if (bingo) {
     return <BingoBoards bingo={bingo} slug={slug} viewer={viewer} />;
   }
@@ -658,15 +670,7 @@ const UNAVAILABLE_RETRY_MS = 15_000;
  * its own: the page keeps asking while the tab is in view.
  */
 function BingoUnavailable() {
-  const revalidator = useRevalidator();
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!document.hidden && revalidator.state === 'idle') {
-        revalidator.revalidate();
-      }
-    }, UNAVAILABLE_RETRY_MS);
-    return () => clearInterval(timer);
-  }, [revalidator]);
+  useLiveRefresh(true, UNAVAILABLE_RETRY_MS);
   return (
     <Box>
       <PageHeader title="Bingo" iconSrc="/sanguine_icon_small.png">
@@ -810,6 +814,9 @@ function BingoBoards({
     teams[0] ??
     NO_TEAM;
   const isRunning = event.status === 'ACTIVE';
+  // An open bingo keeps itself up to date: drops as staff approve them, and a
+  // draft's reveal and start. One that has ended no longer changes.
+  useLiveRefresh(isOpenBingo(event));
   const leaderLine = bingoLeaderLine(teams, {
     over: event.status === 'COMPLETED',
   });
@@ -1003,6 +1010,12 @@ function BingoBoards({
           )}
         </Flex>
       )}
+      <BingoDropToast
+        key={event.id}
+        teams={teams}
+        tiles={board.tiles}
+        colorByTeamId={colorByTeamId}
+      />
     </Box>
   );
 }

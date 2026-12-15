@@ -6,6 +6,7 @@ import {
   bingoTileQueueFull,
   bingoTileState,
   latestBingoDrops,
+  newBingoDrops,
   publicBingoEvent,
   screenshotProblem,
   viewerTeam,
@@ -164,6 +165,54 @@ describe('latestBingoDrops', () => {
       ['Reapers', '2026-08-14T10:00:00Z'],
       ['Wraiths', '2026-08-13T10:00:00Z'],
     ]);
+  });
+});
+
+describe('newBingoDrops', () => {
+  const drop = (approvedAt: string, item: string | null, tileIndex = 0) => ({
+    approvedAt,
+    item,
+    tileIndex,
+  });
+  const before = [
+    { teamId: 'a', drops: [drop('2026-08-12T10:00:00Z', 'Abyssal whip')] },
+    { teamId: 'b', drops: [] },
+  ];
+
+  it('is the drops the earlier read did not have, newest first', () => {
+    const after = [
+      {
+        teamId: 'a',
+        drops: [
+          drop('2026-08-12T10:00:00Z', 'Abyssal whip'),
+          drop('2026-08-12T11:00:00Z', 'Abyssal whip'),
+        ],
+      },
+      { teamId: 'b', drops: [drop('2026-08-12T12:00:00Z', null)] },
+    ];
+
+    expect(
+      newBingoDrops(before, after).map(entry => [
+        entry.team.teamId,
+        entry.drop.approvedAt,
+      ]),
+    ).toEqual([
+      ['b', '2026-08-12T12:00:00Z'],
+      ['a', '2026-08-12T11:00:00Z'],
+    ]);
+  });
+
+  it('is empty when nothing came in', () => {
+    expect(newBingoDrops(before, before)).toEqual([]);
+  });
+
+  it('does not take a drop whose tile moved on the board for a new one', () => {
+    const after = [
+      { teamId: 'a', drops: [drop('2026-08-12T10:00:00Z', 'Abyssal whip', 7)] },
+      { teamId: 'b', drops: [] },
+    ];
+
+    expect(newBingoDrops(before, after)).toEqual([]);
   });
 });
 
