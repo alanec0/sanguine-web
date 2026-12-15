@@ -52,6 +52,21 @@ export function ActionErrors({ errors }: { errors: string[] }) {
   );
 }
 
+/** The line a form's action leaves behind when it went through. */
+export function SavedNote({
+  show,
+  children = 'Saved.',
+}: {
+  show: boolean;
+  children?: string;
+}) {
+  return show ? (
+    <Text as="p" size="3" role="status" className="mt-2 text-green-400">
+      {children}
+    </Text>
+  ) : null;
+}
+
 /** A channel is required unless `noneLabel` names the choice of none. */
 export function ChannelSelect({
   name,
@@ -322,60 +337,74 @@ export function EventSettingsForm({
   const pendingIntent = usePendingIntent();
   return (
     <>
-      <Form method="post" className="mt-3 flex flex-wrap items-end gap-3">
+      <Form method="post" className="flex flex-col gap-4">
         <input type="hidden" name="intent" value="updatesettings" />
-        {plannedStart !== undefined && (
-          <LocalDateTimeField
-            id="settingsPlannedStart"
-            name="plannedStart"
-            label="Starts"
-            defaultIso={plannedStart ?? undefined}
+        <SectionHeading title="When it runs" />
+        <Flex gap="4" wrap="wrap" align="end">
+          {plannedStart !== undefined && (
+            <LocalDateTimeField
+              id="settingsPlannedStart"
+              name="plannedStart"
+              label="Starts"
+              defaultIso={plannedStart ?? undefined}
+              onlyWhenChanged
+              clearable
+            />
+          )}
+          <EndDateTimeField
+            id="settingsEndDate"
+            defaultIso={endDate}
             onlyWhenChanged
-            clearable
           />
+        </Flex>
+        {(autoStart !== undefined || autoEnd !== undefined) && (
+          <Flex direction="column" gap="1">
+            {autoStart !== undefined && (
+              <OnOffField
+                name="autoStart"
+                label="Start by itself at the start time"
+                defaultChecked={autoStart}
+              />
+            )}
+            {autoEnd !== undefined && (
+              <OnOffField
+                name="autoEnd"
+                label="End by itself at the end time"
+                defaultChecked={autoEnd}
+              />
+            )}
+            {autoEnd !== undefined && (
+              <Text as="p" size="2" className="max-w-3xl text-gray-500">
+                Ending by itself: at the end time no more drops are taken, and
+                it closes with its final standings once staff have approved or
+                rejected the ones still waiting.
+              </Text>
+            )}
+          </Flex>
         )}
-        <EndDateTimeField
-          id="settingsEndDate"
-          defaultIso={endDate}
-          onlyWhenChanged
-        />
         {channels.length > 0 && (
-          <ChannelFields
-            channels={channels}
-            approvalsChannelId={approvalsChannelId}
-            announcementsChannelId={announcementsChannelId}
-            submissionsChannelId={submissionsChannelId}
-          />
-        )}
-        {autoStart !== undefined && (
-          <OnOffField
-            name="autoStart"
-            label="Start by itself at the start time"
-            defaultChecked={autoStart}
-          />
-        )}
-        {autoEnd !== undefined && (
-          <OnOffField
-            name="autoEnd"
-            label="End by itself at the end time"
-            defaultChecked={autoEnd}
-          />
+          <>
+            <SectionHeading title="Discord channels" />
+            <Flex gap="4" wrap="wrap" align="end">
+              <ChannelFields
+                channels={channels}
+                approvalsChannelId={approvalsChannelId}
+                announcementsChannelId={announcementsChannelId}
+                submissionsChannelId={submissionsChannelId}
+              />
+            </Flex>
+          </>
         )}
         <Button
           type="submit"
+          variant="primary"
+          className="w-fit"
           disabled={pendingIntent !== null}
           loading={pendingIntent === 'updatesettings'}
         >
           Save settings
         </Button>
       </Form>
-      {autoEnd !== undefined && (
-        <Text as="p" size="3" className="mt-2 text-gray-500">
-          Ending by itself: at the end time no more drops are taken, and the
-          bingo closes with its final standings once staff have approved or
-          rejected the ones still waiting.
-        </Text>
-      )}
       {errors && <ActionErrors errors={errors} />}
     </>
   );

@@ -75,7 +75,12 @@ import {
   summarizeReach,
 } from '~/utils/engagement-stats';
 import { jumpToSection } from '~/utils/jump-to-section';
-import { proseLinkClass, zebraStripeClass } from '~/utils/styles';
+import {
+  proseLinkClass,
+  tabContentClass,
+  tabTriggerClass,
+  zebraStripeClass,
+} from '~/utils/styles';
 import type { loader as bountyScorecardLoader } from './admin.insights_.bounty.$id';
 import type { loader as pvmActivityLoader } from './admin.insights_.pvm';
 import type { loader as skillingLoader } from './admin.insights_.skilling';
@@ -268,14 +273,6 @@ const TAB_BY_SECTION: Record<string, InsightsTab> = {
   [SECTION_IDS.experience]: 'pvm',
   [SECTION_IDS.slayerFunnel]: 'systems',
 };
-
-// A tab you have opened stays mounted (forceMount) so its fetched data survives switching away
-// and back; Radix leaves force-mounted panels visible, so inactive ones hide themselves.
-const tabContentClass = 'data-[state=inactive]:hidden';
-
-// Square, flat tabs: the active one gets the red fill the design system uses for selection.
-const tabTriggerClass =
-  'rounded-none px-3 text-base text-gray-400 hover:text-gray-100 data-[state=active]:bg-sanguine-red/10 data-[state=active]:text-gray-100 data-[state=active]:before:bg-sanguine-red';
 
 const headerCellClass = 'text-osrs-orange';
 const tableToggleClass = 'cursor-pointer select-none text-sm text-gray-500';

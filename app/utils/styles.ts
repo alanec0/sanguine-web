@@ -16,6 +16,16 @@ export const zebraStripeClass = 'even:bg-sanguine-red/[0.05]';
 export const headerActionClass =
   'rounded-sm border border-osrs-gold/50 bg-gray-900 px-3 py-1.5 text-base text-osrs-gold transition-colors hover:border-osrs-gold hover:bg-osrs-gold/10';
 
+/** Square, flat tabs: the active one gets the red fill the design system uses for selection. */
+export const tabTriggerClass =
+  'rounded-none px-3 text-base text-gray-400 hover:text-gray-100 data-[state=active]:bg-sanguine-red/10 data-[state=active]:text-gray-100 data-[state=active]:before:bg-sanguine-red';
+
+/**
+ * For a tab panel kept mounted (forceMount) so what it holds survives switching
+ * away and back: Radix leaves such a panel visible, so an inactive one hides itself.
+ */
+export const tabContentClass = 'data-[state=inactive]:hidden';
+
 /** Prose/content links: member-red, whitening on hover. */
 export const proseLinkClass =
   'text-sanguine-bright transition-colors hover:text-white';

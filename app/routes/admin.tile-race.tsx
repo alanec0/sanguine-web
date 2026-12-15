@@ -585,15 +585,17 @@ function RaceDashboard({
             </>
           )}
         </Text>
-        <EventSettingsForm
-          endDate={hasRealEnd ? event.endDate : undefined}
-          channels={channels}
-          approvalsChannelId={race.channels.approvalsChannelId}
-          announcementsChannelId={race.channels.announcementsChannelId}
-          errors={
-            actionData?.intent === 'updatesettings' ? actionData.errors : null
-          }
-        />
+        <Box mt="5">
+          <EventSettingsForm
+            endDate={hasRealEnd ? event.endDate : undefined}
+            channels={channels}
+            approvalsChannelId={race.channels.approvalsChannelId}
+            announcementsChannelId={race.channels.announcementsChannelId}
+            errors={
+              actionData?.intent === 'updatesettings' ? actionData.errors : null
+            }
+          />
+        </Box>
         {event.status === 'DRAFT' && (
           <Form method="post" className="mt-3">
             <input type="hidden" name="intent" value="start" />
