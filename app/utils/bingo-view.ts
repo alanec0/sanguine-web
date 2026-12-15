@@ -22,6 +22,9 @@ export const publicBingoEvent = ({
   endDate,
   fixedEnd,
   plannedStart,
+  rules,
+  links,
+  womCompetitionId,
 }: IBingoEvent): IBingoEvent => ({
   id,
   slug,
@@ -31,6 +34,9 @@ export const publicBingoEvent = ({
   endDate,
   fixedEnd,
   plannedStart,
+  rules,
+  links,
+  womCompetitionId,
 });
 
 /** A bingo that has not ended: a draft, or one that is running. */

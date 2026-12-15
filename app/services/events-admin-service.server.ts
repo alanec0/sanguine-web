@@ -10,6 +10,7 @@ import type {
   IBingo,
   IBingoDrop,
   IBingoEvent,
+  IBingoLink,
   IBingoStanding,
 } from '~/services/bingo-service.server';
 import { HOME_BINGO_REF } from '~/utils/bingo-ref';
@@ -427,6 +428,10 @@ export const updateBingoSettings = (
     boardRevealed?: boolean;
     /** null stops the posts of submitted drops */
     submissionsChannelId?: string | null;
+    /** What the bingo says about itself; null clears, and links replace the list */
+    rules?: string | null;
+    links?: IBingoLink[];
+    womCompetitionId?: number | null;
   },
   actingUserId: string,
 ) =>

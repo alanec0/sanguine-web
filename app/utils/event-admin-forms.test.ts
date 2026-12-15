@@ -5,6 +5,8 @@ import {
   nameMemberMentions,
   CLEARED_DATE,
   parseEndDate,
+  parseBingoPage,
+  parseCompetitionId,
   parsePlannedStart,
   revalidateAfterFailedActions,
   toLocalDateTimeInput,
@@ -103,6 +105,85 @@ describe('end date and time', () => {
     expect(parseEndDate('saturday night', now)).toBeNull();
     expect(parseEndDate('', now)).toBeNull();
     expect(parseEndDate(null, now)).toBeNull();
+  });
+});
+
+describe('parseCompetitionId', () => {
+  it('takes an id or the competition pasted as its address', () => {
+    expect(parseCompetitionId(' 168864 ')).toBe(168864);
+    expect(
+      parseCompetitionId('https://wiseoldman.net/competitions/168864'),
+    ).toBe(168864);
+    expect(
+      parseCompetitionId('https://wiseoldman.net/competitions/168864/overview'),
+    ).toBe(168864);
+  });
+
+  it('is null for anything else', () => {
+    expect(parseCompetitionId('')).toBeNull();
+    expect(parseCompetitionId('december bingo')).toBeNull();
+    expect(parseCompetitionId('https://example.org/competitions/1')).toBeNull();
+  });
+});
+
+describe('parseBingoPage', () => {
+  const form = (over: Partial<Parameters<typeof parseBingoPage>[0]> = {}) => ({
+    rules: '',
+    linkLabels: [],
+    linkUrls: [],
+    competition: '',
+    ...over,
+  });
+
+  it('reads the rules, the filled link rows and the competition', () => {
+    expect(
+      parseBingoPage(
+        form({
+          rules: ' No alts.\nDrops count from the start. ',
+          linkLabels: ['Rules doc', '', ' Oblivion '],
+          linkUrls: ['https://example.org/rules', '', 'https://discord.gg/abc'],
+          competition: '4242',
+        }),
+      ),
+    ).toEqual({
+      page: {
+        rules: 'No alts.\nDrops count from the start.',
+        links: [
+          { label: 'Rules doc', url: 'https://example.org/rules' },
+          { label: 'Oblivion', url: 'https://discord.gg/abc' },
+        ],
+        womCompetitionId: 4242,
+      },
+    });
+  });
+
+  it('clears everything when the form comes back empty', () => {
+    expect(parseBingoPage(form())).toEqual({
+      page: { rules: null, links: [], womCompetitionId: null },
+    });
+  });
+
+  it('says what is wrong with a link, the rules or the competition', () => {
+    const errorsOf = (over: Parameters<typeof form>[0]) => {
+      const parsed = parseBingoPage(form(over));
+      return 'errors' in parsed ? parsed.errors : [];
+    };
+
+    expect(errorsOf({ linkLabels: ['Rules'], linkUrls: [''] })).toEqual([
+      'Give every link a name and an address.',
+    ]);
+    expect(
+      errorsOf({ linkLabels: ['Rules'], linkUrls: ['http://example.org'] }),
+    ).toEqual(['A link has to be an https:// address.']);
+    expect(
+      errorsOf({ linkLabels: ['Rules'], linkUrls: ['javascript:alert(1)'] }),
+    ).toEqual(['A link has to be an https:// address.']);
+    expect(errorsOf({ rules: 'x'.repeat(4001) })).toEqual([
+      'Keep the rules under 4000 characters.',
+    ]);
+    expect(errorsOf({ competition: 'december bingo' })).toEqual([
+      'Give the competition as its id, or paste its Wise Old Man link.',
+    ]);
   });
 });
 

@@ -134,10 +134,12 @@ const loadStats = async (ref: string) => {
 
   // The WOM competition running beside the bingo says how much everyone played.
   // It is decoration here: without it the page is drops only.
-  // The one in events-config belongs to Sanguine's own bingo.
+  // A bingo names its own; the one in events-config is the fallback for Sanguine's.
+  const competitionId =
+    bingo.event.womCompetitionId ?? (slug ? null : BINGO_COMPETITION_ID);
   const competition =
-    !slug && BINGO_COMPETITION_ID !== null && rosters.length > 0
-      ? (await getCompetitionByIdOrNull(BINGO_COMPETITION_ID)) ?? null
+    competitionId !== null && rosters.length > 0
+      ? (await getCompetitionByIdOrNull(competitionId)) ?? null
       : null;
   const [users, alts] = competition
     ? await Promise.all([
@@ -152,6 +154,12 @@ const loadStats = async (ref: string) => {
         user.nickname ? [[user.nickname, user.discordId] as const] : [],
       ),
       ...alts.map(alt => [alt.altName, alt.discordId] as const),
+      // Where teams are Discord roles, the name each player joined under is theirs
+      ...(adminBingo?.standings ?? []).flatMap(standing =>
+        Object.entries(standing.memberNames ?? {}).map(
+          ([discordId, rsn]) => [rsn, discordId] as const,
+        ),
+      ),
     ]
       .filter(([, discordId]) => !EVENTS_EXCLUDED_DISCORD_IDS.has(discordId))
       .map(([rsn, discordId]) => [normalizeRsn(rsn), discordId] as const),

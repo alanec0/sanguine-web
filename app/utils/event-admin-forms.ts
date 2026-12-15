@@ -98,6 +98,72 @@ export const parseEndDate = (
 
 // The events API names members as Discord mentions (`<@id>`), which Discord renders
 // as a name but a web page shows raw.
+/** The events service's limits on what a bingo says about itself */
+export const MAX_BINGO_RULES_LENGTH = 4000;
+export const MAX_BINGO_LINKS = 5;
+export const MAX_BINGO_LINK_LABEL_LENGTH = 80;
+
+/** A Wise Old Man competition, by id or pasted as its address; null when neither. */
+export const parseCompetitionId = (raw: string): number | null => {
+  const id = raw
+    .trim()
+    .match(
+      /^(?:https:\/\/(?:www\.)?wiseoldman\.net\/competitions\/)?(\d{1,9})(?:[/?#].*)?$/,
+    )?.[1];
+  return id ? Number(id) : null;
+};
+
+export interface IBingoPageInput {
+  rules: string | null;
+  links: { label: string; url: string }[];
+  womCompetitionId: number | null;
+}
+
+/**
+ * The "Rules and links" form. All of it is sent every time, so an emptied field
+ * clears what was stored. Link rows left blank are skipped.
+ */
+export const parseBingoPage = (form: {
+  rules: string;
+  linkLabels: string[];
+  linkUrls: string[];
+  competition: string;
+}): { page: IBingoPageInput } | { errors: string[] } => {
+  const rules = form.rules.trim();
+  const links = form.linkLabels
+    .map((label, row) => ({
+      label: label.trim(),
+      url: (form.linkUrls[row] ?? '').trim(),
+    }))
+    .filter(link => link.label || link.url);
+  const competition = form.competition.trim();
+  const womCompetitionId = parseCompetitionId(competition);
+  const errors = [
+    ...(rules.length > MAX_BINGO_RULES_LENGTH
+      ? [`Keep the rules under ${MAX_BINGO_RULES_LENGTH} characters.`]
+      : []),
+    ...(links.length > MAX_BINGO_LINKS
+      ? [`A bingo takes ${MAX_BINGO_LINKS} links at most.`]
+      : []),
+    ...(links.some(link => !link.label || !link.url)
+      ? ['Give every link a name and an address.']
+      : []),
+    ...(links.some(
+      link =>
+        link.url &&
+        !(link.url.startsWith('https://') && URL.canParse(link.url)),
+    )
+      ? ['A link has to be an https:// address.']
+      : []),
+    ...(competition && womCompetitionId === null
+      ? ['Give the competition as its id, or paste its Wise Old Man link.']
+      : []),
+  ];
+  return errors.length > 0
+    ? { errors }
+    : { page: { rules: rules || null, links, womCompetitionId } };
+};
+
 const MEMBER_MENTION = /<@(\d+)>/g;
 
 /** The Discord ids an API message mentions. */

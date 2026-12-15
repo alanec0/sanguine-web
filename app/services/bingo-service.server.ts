@@ -115,6 +115,13 @@ export interface IBingoStanding {
 }
 
 /** A bingo without its board or standings: the `event` of a bingo, and one entry of the list. */
+/** Somewhere a bingo points its players: a rules document, a clan's Discord */
+export interface IBingoLink {
+  label: string;
+  /** Always https: the events service takes nothing else */
+  url: string;
+}
+
 export interface IBingoEvent {
   id: string;
   /** The bingo's address: /bingo/<slug> here, /bingos/<slug> on the API */
@@ -127,6 +134,11 @@ export interface IBingoEvent {
   fixedEnd?: boolean;
   /** When staff expect to start a draft; null or absent when not set */
   plannedStart?: string | null;
+  /** The bingo's own rules, as plain text. Absent from a list of bingos. */
+  rules?: string | null;
+  links?: IBingoLink[];
+  /** The Wise Old Man competition running beside it */
+  womCompetitionId?: number | null;
 }
 
 export interface IBingo {

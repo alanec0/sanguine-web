@@ -821,8 +821,9 @@ function BingoBoards({
     over: event.status === 'COMPLETED',
   });
   const latestDrops = latestBingoDrops(teams, 30);
-  // The competition in events-config runs beside Sanguine's own bingo only
-  const competitionId = slug ? null : BINGO_COMPETITION_ID;
+  // The bingo's own competition, or for Sanguine's the one in events-config
+  const competitionId =
+    event.womCompetitionId ?? (slug ? null : BINGO_COMPETITION_ID);
 
   return (
     // Same width as the tile race page
@@ -924,6 +925,36 @@ function BingoBoards({
               )}
             </Box>
           </div>
+
+          {(event.rules || !!event.links?.length) && (
+            <Box>
+              <SectionHeading title="Rules" />
+              {event.rules && (
+                <Text
+                  as="p"
+                  size="3"
+                  className="mt-3 max-w-4xl whitespace-pre-line text-gray-300"
+                >
+                  {event.rules}
+                </Text>
+              )}
+              {!!event.links?.length && (
+                <Flex gap="5" wrap="wrap" className="mt-3">
+                  {event.links.map(link => (
+                    <a
+                      key={link.url}
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={proseLinkClass}
+                    >
+                      {link.label} ↗
+                    </a>
+                  ))}
+                </Flex>
+              )}
+            </Box>
+          )}
 
           {!isDraft && (
             <Box>

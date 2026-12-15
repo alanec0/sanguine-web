@@ -52,6 +52,7 @@ import { adminBingoPath, bingoPath, bingoRef } from '~/utils/bingo-ref';
 import { isOpenBingo } from '~/utils/bingo-view';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
+  parseBingoPage,
   parseMemberIds,
   parseEndDate,
   parsePlannedStart,
@@ -96,6 +97,7 @@ import {
   usePendingIntent,
 } from '~/components/EventAdminForms';
 import { SectionHeading } from '~/components/SectionHeading';
+import { BingoPageForm } from '~/components/BingoPageForm';
 import { EmptyState } from '~/components/EmptyState';
 import { zebraStripeClass } from '~/utils/styles';
 import { LocalDate } from '~/components/LocalDate';
@@ -407,6 +409,19 @@ export async function action({ request, params }: ActionFunctionArgs) {
         if (Object.keys(settings).length > 0) {
           await updateBingoSettings(ref, settings, user.discordId);
         }
+        return { intent, errors: null };
+      }
+      case 'updatepage': {
+        const parsed = parseBingoPage({
+          rules: String(formData.get('rules') ?? ''),
+          linkLabels: formData.getAll('linkLabel').map(String),
+          linkUrls: formData.getAll('linkUrl').map(String),
+          competition: String(formData.get('competition') ?? ''),
+        });
+        if ('errors' in parsed) {
+          return data({ intent, errors: parsed.errors }, { status: 400 });
+        }
+        await updateBingoSettings(ref, parsed.page, user.discordId);
         return { intent, errors: null };
       }
       case 'reveal':
@@ -964,6 +979,20 @@ function BingoDashboard({
           <ActionErrors errors={actionData.errors} />
         )}
       </Box>
+
+      {isOpenBingo(event) && (
+        <Box>
+          <SectionHeading title="Rules and links" />
+          <BingoPageForm
+            rules={event.rules ?? null}
+            links={event.links ?? []}
+            womCompetitionId={event.womCompetitionId ?? null}
+            errors={
+              actionData?.intent === 'updatepage' ? actionData.errors : null
+            }
+          />
+        </Box>
+      )}
 
       {(event.status === 'DRAFT' || event.status === 'ACTIVE') && (
         // Keyed by version: a clean save bumps it and re-seeds the builder from
