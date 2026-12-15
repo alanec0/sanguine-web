@@ -222,6 +222,12 @@ export const createCachedFetcher = <T>(
   };
 
   return Object.assign(read, {
+    /** Drop one key, for when this process has just changed what it reads. */
+    forget: (key: string) => {
+      store.entries.delete(key);
+      store.inflight.delete(key);
+      failures.delete(key);
+    },
     /** Drop every cached value and in-flight request (tests). */
     clear: () => {
       store.entries.clear();

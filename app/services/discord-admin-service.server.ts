@@ -289,6 +289,12 @@ export const getGuildTextChannels = (
   guild = HOME_GUILD_ID,
 ): Promise<IGuildTextChannel[]> => guildTextChannelsFetcher(guild);
 
+/** Read a server's roles and channels afresh next time: they were just changed. */
+export const forgetGuildStructure = (guild: string): void =>
+  [getRawGuildRoles, guildRolesFetcher, guildTextChannelsFetcher].forEach(
+    fetcher => fetcher.forget(guild),
+  );
+
 const botGuildsFetcher = createCachedFetcher(
   'discordBotGuilds',
   async (): Promise<IBotGuild[]> =>

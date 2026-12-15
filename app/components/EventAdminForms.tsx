@@ -14,6 +14,8 @@ import {
   CLEARED_DATE,
   localDateTimeInputToIso,
   ROLE_NONE,
+  SHOWN_OFF,
+  SHOWN_ON,
   toLocalDateTimeInput,
 } from '~/utils/event-admin-forms';
 import { useHydrated } from '~/utils/dayjs';
@@ -240,8 +242,8 @@ export function LocalDateTimeField({
 }
 
 /**
- * A yes or no setting. It posts "off" and then, when ticked, "on" under `name`,
- * so the action can tell "off" from a form that never had the field
+ * A yes or no setting. It posts how it was shown and then, when ticked, "on"
+ * under `name`, so the action can tell a change from a box left alone
  * (`parseOnOff`).
  */
 function OnOffField({
@@ -255,7 +257,11 @@ function OnOffField({
 }) {
   return (
     <label className="flex items-center gap-2 pb-1 text-lg text-gray-300">
-      <input type="hidden" name={name} value="off" />
+      <input
+        type="hidden"
+        name={name}
+        value={defaultChecked ? SHOWN_ON : SHOWN_OFF}
+      />
       <input
         type="checkbox"
         name={name}

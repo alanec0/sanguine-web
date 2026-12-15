@@ -39,6 +39,7 @@ import {
   updateBingoTeam,
 } from '~/services/events-admin-service.server';
 import {
+  forgetGuildStructure,
   getBotGuilds,
   getGuildRoles,
   getGuildTextChannels,
@@ -312,11 +313,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
         if (!guildId) {
           return data({ intent, errors: ['Pick a server.'] }, { status: 400 });
         }
-        return {
-          intent,
-          errors: null,
-          setup: await setUpEventServer(guildId, user.discordId),
-        };
+        const setup = await setUpEventServer(guildId, user.discordId);
+        // The form below picks from this server's channels and roles
+        forgetGuildStructure(guildId);
+        return { intent, errors: null, setup };
       }
       case 'updateboard': {
         const board = parseBoardInput(formData);
@@ -463,6 +463,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
           formData.get('announcementsChannelId') ?? '',
         );
         const submissions = formData.get('submissionsChannelId');
+        const autoStart = parseOnOff(formData.getAll('autoStart'));
+        const autoEnd = parseOnOff(formData.getAll('autoEnd'));
         const settings = {
           ...(endDate ? { endDate } : {}),
           ...(start.kind === 'set' ? { plannedStart: start.iso } : {}),
@@ -473,8 +475,9 @@ export async function action({ request, params }: ActionFunctionArgs) {
           ...(submissions !== null
             ? { submissionsChannelId: parseRoleId(submissions) }
             : {}),
-          autoStart: parseOnOff(formData.getAll('autoStart')),
-          autoEnd: parseOnOff(formData.getAll('autoEnd')),
+          // Sent only when the box was changed, like the dates
+          ...(autoStart !== undefined ? { autoStart } : {}),
+          ...(autoEnd !== undefined ? { autoEnd } : {}),
         };
         if (Object.keys(settings).length > 0) {
           await updateBingoSettings(ref, settings, user.discordId);

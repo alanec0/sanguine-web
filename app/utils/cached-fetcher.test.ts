@@ -37,6 +37,20 @@ describe('createCachedFetcher', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it('reads a forgotten key afresh and leaves the others cached', async () => {
+    const fetcher = vi.fn(async (key: string) => `${key}-value`);
+    const read = createCachedFetcher('test-forget', fetcher, { ttlMs: 1000 });
+    read.clear();
+    await read('a');
+    await read('b');
+
+    read.forget('a');
+    await read('a');
+    await read('b');
+
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual(['a', 'b', 'a']);
+  });
+
   it('shares one in-flight request between concurrent callers', async () => {
     const fetcher = vi.fn(async (key: string) => `${key}-value`);
     const read = createCachedFetcher('test-inflight', fetcher, {

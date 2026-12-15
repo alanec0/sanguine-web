@@ -189,9 +189,14 @@ describe('parseBingoPage', () => {
 });
 
 describe('parseOnOff', () => {
-  it('reads a ticked box, an unticked one, and a form without the field', () => {
-    expect(parseOnOff(['off', 'on'])).toBe(true);
-    expect(parseOnOff(['off'])).toBe(false);
+  it('reads a box that was ticked or unticked', () => {
+    expect(parseOnOff(['shown-off', 'on'])).toBe(true);
+    expect(parseOnOff(['shown-on'])).toBe(false);
+  });
+
+  it('says nothing of a box left as it was shown, or a form without the field', () => {
+    expect(parseOnOff(['shown-on', 'on'])).toBeUndefined();
+    expect(parseOnOff(['shown-off'])).toBeUndefined();
     expect(parseOnOff([])).toBeUndefined();
   });
 });

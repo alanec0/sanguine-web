@@ -95,6 +95,8 @@ const adminRequest = async <T>(
     /** Sent as multipart instead of `body` */
     form?: FormData;
     actingUserId?: string;
+    /** For a call known to be slow; an upload already gets longer */
+    timeoutMs?: number;
   },
 ): Promise<T> => {
   const method = init?.method ?? 'POST';
@@ -117,7 +119,8 @@ const adminRequest = async <T>(
           init?.form ??
           (init?.body !== undefined ? JSON.stringify(init.body) : undefined),
         signal: AbortSignal.timeout(
-          init?.form ? EVENTS_API_UPLOAD_TIMEOUT_MS : EVENTS_API_TIMEOUT_MS,
+          init?.timeoutMs ??
+            (init?.form ? EVENTS_API_UPLOAD_TIMEOUT_MS : EVENTS_API_TIMEOUT_MS),
         ),
       }),
   );
@@ -452,11 +455,15 @@ export interface IEventServerSetup {
   channels: { name: string; id: string; created: boolean }[];
 }
 
+// A blank server is a dozen and more Discord calls, one after the other
+const SERVER_SETUP_TIMEOUT_MS = 60_000;
+
 /** Safe to repeat: roles and channels that exist are left as they are. */
 export const setUpEventServer = (guildId: string, actingUserId: string) =>
   adminRequest<IEventServerSetup>(`/servers/${guildId}/setup`, {
     method: 'PUT',
     actingUserId,
+    timeoutMs: SERVER_SETUP_TIMEOUT_MS,
   });
 
 /**

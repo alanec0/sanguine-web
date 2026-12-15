@@ -18,6 +18,8 @@ export const HOME_GUILD_ID = '100000000000000001';
 /** A second server the mock bot is in, laid out by the events repo's setup script. */
 export const MOCK_EVENT_GUILD_ID = '100000000000000002';
 
+export const forgetGuildStructure = (): void => {};
+
 export const getBotGuilds = async (): Promise<IBotGuild[]> => [
   { id: HOME_GUILD_ID, name: 'Sanguine' },
   { id: MOCK_EVENT_GUILD_ID, name: 'Clan Clash' },

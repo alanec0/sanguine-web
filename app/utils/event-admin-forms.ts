@@ -54,14 +54,21 @@ export const localDateTimeInputToIso = (value: string): string => {
   return local.isValid() ? local.toISOString() : '';
 };
 
+export const SHOWN_ON = 'shown-on';
+export const SHOWN_OFF = 'shown-off';
+
 /**
- * What an on/off field posted (`OnOffField`: "off" always, then "on" when ticked).
- * Undefined when the form did not carry the field at all.
+ * What an on/off field was changed to (`OnOffField` posts how it was shown, then
+ * "on" when ticked). Undefined when it was left as shown, or the form did not
+ * carry the field: a page loaded a while ago must not write its old state back.
  */
 export const parseOnOff = (
   values: FormDataEntryValue[],
-): boolean | undefined =>
-  values.length > 0 ? values[values.length - 1] === 'on' : undefined;
+): boolean | undefined => {
+  const [shown, ...ticked] = values;
+  const on = ticked.includes('on');
+  return shown === undefined || on === (shown === SHOWN_ON) ? undefined : on;
+};
 
 /** What a clearable date field posts once its date has been deleted. */
 export const CLEARED_DATE = 'clear';
