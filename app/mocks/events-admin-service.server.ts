@@ -127,6 +127,17 @@ export const getLatestAdminBingo = async (): Promise<IAdminBingo | null> =>
 
 export const createBingo = () =>
   ok({ eventId: 'mock-bingo', slug: mockAdminBingo.event.slug });
+// MOCK_NO_SERVER_SETUP=1 is every staff member but the one who may
+export const getAdminCapabilities = () =>
+  ok({ serverSetup: process.env.MOCK_NO_SERVER_SETUP !== '1' });
+export const setUpEventServer = () =>
+  ok({
+    everyoneHidden: true,
+    staffRole: { id: '220000000000000001', created: true },
+    channels: ['welcome', 'instructions', 'announcements', 'general'].map(
+      (name, i) => ({ name, id: `21000000000000001${i}`, created: i > 0 }),
+    ),
+  });
 export const updateBingoBoard = () =>
   ok({ size: 5, tileCount: 25, version: 4 });
 export const updateBingoSettings = () =>

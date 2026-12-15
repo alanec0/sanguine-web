@@ -26,6 +26,8 @@ import {
   EventsApiError,
   getAdminBingo,
   getAdminBingos,
+  getAdminCapabilities,
+  setUpEventServer,
   IAdminBingo,
   removeBingoTeam,
   setBingoTileProgress,
@@ -113,7 +115,7 @@ export const shouldRevalidate = revalidateAfterFailedActions;
  * unless ?guild= names another the bot is in (where a multi-clan bingo runs).
  */
 export async function loader({ request, params }: LoaderFunctionArgs) {
-  await requireStaff(request);
+  const user = await requireStaff(request);
   const { slug } = params;
   try {
     const guilds = await getBotGuilds().catch(() => [] as IBotGuild[]);
@@ -164,6 +166,14 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       dropSources: sources,
       guilds,
       guildId: server,
+      // Setting a server up is for whoever the events service names, not for
+      // staff at large; asked only where there is a server to set up
+      maySetUpServer:
+        !bingo && server !== HOME_GUILD_ID
+          ? await getAdminCapabilities(user.discordId)
+              .then(capabilities => capabilities.serverSetup)
+              .catch(() => false)
+          : false,
       // Sanguine's own bingo is the one at /bingo while it is open
       publicPath: bingoPath(
         bingo && server !== HOME_GUILD_ID ? bingo.event.slug : undefined,
@@ -184,6 +194,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       dropSources: [] as IDropSource[],
       guilds: [] as IBotGuild[],
       guildId: HOME_GUILD_ID,
+      maySetUpServer: false,
       publicPath: bingoPath(),
       apiError: message,
     };
@@ -285,6 +296,18 @@ export async function action({ request, params }: ActionFunctionArgs) {
         return guildId === HOME_GUILD_ID
           ? { intent, errors: null }
           : redirect(adminBingoPath(created.slug));
+      }
+      case 'setupserver': {
+        // The events service decides who may, and refuses Sanguine's own server
+        const guildId = parseRoleId(formData.get('guildId'));
+        if (!guildId) {
+          return data({ intent, errors: ['Pick a server.'] }, { status: 400 });
+        }
+        return {
+          intent,
+          errors: null,
+          setup: await setUpEventServer(guildId, user.discordId),
+        };
       }
       case 'updateboard': {
         const board = parseBoardInput(formData);
@@ -480,6 +503,7 @@ export default function AdminBingo() {
     members,
     guilds,
     guildId,
+    maySetUpServer,
     publicPath,
     apiError,
   } = useLoaderData<typeof loader>();
@@ -508,6 +532,7 @@ export default function AdminBingo() {
     // Keyed by server: its channels and roles are another server's entirely
     <CreateBingoForm
       key={guildId}
+      maySetUpServer={maySetUpServer}
       channels={channels}
       roles={roles}
       guilds={guilds}
@@ -652,16 +677,80 @@ function ServerSelect({
   );
 }
 
+/**
+ * Makes a server the bot was invited to ready for a bingo between clans. Shown
+ * only to whoever the events service lets do it.
+ */
+function ServerSetup({
+  guildId,
+  serverName,
+}: {
+  guildId: string;
+  serverName: string;
+}) {
+  const actionData = useActionData<typeof action>();
+  const pending = usePendingIntent() === 'setupserver';
+  const mine = actionData?.intent === 'setupserver' ? actionData : null;
+  const setup = mine && 'setup' in mine ? mine.setup : null;
+  const state = (created: boolean) => (created ? 'created' : 'already there');
+
+  return (
+    <Box className="mb-8">
+      <SectionHeading title="Server setup" summary={serverName} />
+      <Text as="p" size="3" className="mt-2 text-gray-400">
+        Gets this server ready for a bingo between clans: newcomers see only
+        #welcome, the shared channels and the Staff role are made, and anything
+        already there is left as it is. Safe to run again.
+      </Text>
+      <Form
+        method="post"
+        className="mt-3"
+        onSubmit={event => {
+          if (
+            !confirm(
+              `Set up ${serverName}? Everyone without a team role will see only #welcome.`,
+            )
+          ) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <input type="hidden" name="intent" value="setupserver" />
+        <input type="hidden" name="guildId" value={guildId} />
+        <Button type="submit" loading={pending}>
+          Set up this server
+        </Button>
+      </Form>
+      {mine?.errors && <ActionErrors errors={mine.errors} />}
+      {setup && (
+        <Text as="p" size="3" className="mt-3 text-gray-300">
+          @everyone:{' '}
+          {setup.everyoneHidden
+            ? 'View Channels switched off'
+            : 'already without View Channels'}
+          . Staff role: {state(setup.staffRole.created)}.{' '}
+          {setup.channels
+            .map(channel => `${channel.name}: ${state(channel.created)}`)
+            .join(', ')}
+          . The bot adds its bingo commands by itself.
+        </Text>
+      )}
+    </Box>
+  );
+}
+
 function CreateBingoForm({
   channels,
   roles,
   guilds,
   guildId,
+  maySetUpServer,
 }: {
   channels: IGuildTextChannel[];
   roles: IGuildRole[];
   guilds: IBotGuild[];
   guildId: string;
+  maySetUpServer: boolean;
 }) {
   const actionData = useActionData<typeof action>();
   const { dropSources } = useLoaderData<typeof loader>();
@@ -678,6 +767,9 @@ function CreateBingoForm({
 
   return (
     <Box>
+      {maySetUpServer && serverName && (
+        <ServerSetup guildId={guildId} serverName={serverName} />
+      )}
       <SectionHeading
         title="New bingo"
         summary={`no bingo is open in ${serverName ?? 'this server'}`}

@@ -432,6 +432,33 @@ export const updateBingoBoard = (
     { method: 'PUT', actingUserId, body: input },
   );
 
+/** What the events service lets one staff member do that staff at large may not. */
+export interface IAdminCapabilities {
+  /** Turn a Discord server into one that can host a bingo between clans */
+  serverSetup: boolean;
+}
+
+export const getAdminCapabilities = (actingUserId: string) =>
+  adminRequest<IAdminCapabilities>('/capabilities', {
+    method: 'GET',
+    actingUserId,
+  });
+
+/** What setting a server up found and made; ids are that server's own. */
+export interface IEventServerSetup {
+  /** False when @everyone could already not view channels */
+  everyoneHidden: boolean;
+  staffRole: { id: string; created: boolean };
+  channels: { name: string; id: string; created: boolean }[];
+}
+
+/** Safe to repeat: roles and channels that exist are left as they are. */
+export const setUpEventServer = (guildId: string, actingUserId: string) =>
+  adminRequest<IEventServerSetup>(`/servers/${guildId}/setup`, {
+    method: 'PUT',
+    actingUserId,
+  });
+
 /**
  * Update bingo settings: the end, a draft's planned start, whether a draft's
  * board is on show, and/or the Discord channels.
