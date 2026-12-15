@@ -7,8 +7,9 @@ import {
 
 /**
  * Where a bingo tile's item list comes from: the collection log, one source
- * per page (a boss, a raid, a clue tier...) with the drops it tracks, each
+ * per page (a boss, a raid, a minigame...) with the drops it tracks, each
  * under the game's item id, plus one for all bosses and one for all raids.
+ * Clue pages are left out: bingos are PvM, and a clue drop can still be typed.
  * Staff pick a source in the board editor and remove what should not count.
  */
 export interface IDropSource {
@@ -24,7 +25,6 @@ export interface IDropSource {
 const GROUP_ORDER: (keyof ITempleClogCategories)[] = [
   'bosses',
   'raids',
-  'clues',
   'minigames',
   'other',
 ];

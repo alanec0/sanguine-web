@@ -13,7 +13,7 @@ import {
 const categories = {
   bosses: { general_graardor: [1, 2, 99], vorkath: [3] },
   raids: { chambers_of_xeric: [4] },
-  clues: {},
+  clues: { master_treasure_trails: [5] },
   minigames: { empty_one: [] },
   other: { all_pets: [1, 3] },
 };
@@ -22,9 +22,17 @@ const names = {
   2: 'Bandos hilt',
   3: 'Vorki',
   4: 'Twisted bow',
+  5: 'Bloodhound',
 };
 
 describe('dropSources', () => {
+  it('leaves the clue pages out', () => {
+    const sources = dropSources(categories, names);
+
+    expect(sources.some(source => source.key.startsWith('clues'))).toBe(false);
+    expect(findItem(sourceItems(sources), 'Bloodhound')).toBeUndefined();
+  });
+
   it('lists all bosses and all raids, then each collection log page with its drops and their item ids', () => {
     expect(dropSources(categories, names)).toEqual([
       {
