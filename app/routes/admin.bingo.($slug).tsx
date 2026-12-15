@@ -55,6 +55,7 @@ import {
   parseBingoPage,
   parseMemberIds,
   parseEndDate,
+  parseOnOff,
   parsePlannedStart,
   parseRoleId,
   revalidateAfterFailedActions,
@@ -405,6 +406,8 @@ export async function action({ request, params }: ActionFunctionArgs) {
           ...(submissions !== null
             ? { submissionsChannelId: parseRoleId(submissions) }
             : {}),
+          autoStart: parseOnOff(formData.getAll('autoStart')),
+          autoEnd: parseOnOff(formData.getAll('autoEnd')),
         };
         if (Object.keys(settings).length > 0) {
           await updateBingoSettings(ref, settings, user.discordId);
@@ -854,7 +857,8 @@ function BingoDashboard({
                     format="ddd MMM D, YYYY [at] h:mm A"
                   />
                 </span>{' '}
-                on the public page.{' '}
+                on the public page
+                {event.autoStart ? ', and starts by itself then' : ''}.{' '}
               </>
             ) : (
               <>No start time on the public page yet. </>
@@ -868,7 +872,7 @@ function BingoDashboard({
                   format="ddd MMM D, YYYY [at] h:mm A"
                 />
               </span>
-              .
+              {event.autoEnd ? ', by itself' : ''}.
             </>
           ) : (
             // A draft planned as a length: its stored dates are stale (pinned
@@ -910,6 +914,8 @@ function BingoDashboard({
           approvalsChannelId={bingo.channels.approvalsChannelId}
           announcementsChannelId={bingo.channels.announcementsChannelId}
           submissionsChannelId={bingo.channels.submissionsChannelId ?? null}
+          autoStart={event.status === 'DRAFT' ? !!event.autoStart : undefined}
+          autoEnd={!!event.autoEnd}
           errors={
             actionData?.intent === 'updatesettings' ? actionData.errors : null
           }

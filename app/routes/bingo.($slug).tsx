@@ -814,6 +814,8 @@ function BingoBoards({
     teams[0] ??
     NO_TEAM;
   const isRunning = event.status === 'ACTIVE';
+  // Past the end of a bingo that ends by itself, nothing more is taken
+  const takingDrops = isRunning && !event.timeUp;
   // An open bingo keeps itself up to date: drops as staff approve them, and a
   // draft's reveal and start. One that has ended no longer changes.
   useLiveRefresh(isOpenBingo(event));
@@ -870,11 +872,28 @@ function BingoBoards({
               </span>
             </HeaderFact>
           )}
+          {isRunning && (
+            <HeaderFact label={event.timeUp ? 'Ended' : 'Ends'}>
+              <LocalDate date={event.endDate} format="ddd MMM D, h:mm A" />
+            </HeaderFact>
+          )}
           {leaderLine && <span className="text-gray-100">{leaderLine}</span>}
         </span>
       </PageHeader>
 
-      {isRunning && <ViewerBar viewer={viewer} teams={teams} slug={slug} />}
+      {takingDrops && <ViewerBar viewer={viewer} teams={teams} slug={slug} />}
+
+      {event.timeUp && (
+        <Text
+          as="p"
+          size="3"
+          className="mb-5 rounded-sm border border-osrs-gold/40 bg-osrs-gold/5 px-4 py-3 text-gray-300"
+        >
+          <span className="text-osrs-gold">Time is up.</span> No more drops are
+          being taken. Staff are checking the last ones, and the final standings
+          follow.
+        </Text>
+      )}
 
       {isDraft && <StartNotice event={event} />}
 
@@ -918,7 +937,7 @@ function BingoBoards({
                   board={board}
                   colorByTeamId={colorByTeamId}
                   preStart={isDraft}
-                  canSubmit={isRunning && viewer?.teamId === selected.teamId}
+                  canSubmit={takingDrops && viewer?.teamId === selected.teamId}
                 />
               ) : (
                 <EmptyState>The board has not been revealed yet.</EmptyState>

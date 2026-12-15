@@ -239,6 +239,34 @@ export function LocalDateTimeField({
   );
 }
 
+/**
+ * A yes or no setting. It posts "off" and then, when ticked, "on" under `name`,
+ * so the action can tell "off" from a form that never had the field
+ * (`parseOnOff`).
+ */
+function OnOffField({
+  name,
+  label,
+  defaultChecked,
+}: {
+  name: string;
+  label: string;
+  defaultChecked: boolean;
+}) {
+  return (
+    <label className="flex items-center gap-2 pb-1 text-lg text-gray-300">
+      <input type="hidden" name={name} value="off" />
+      <input
+        type="checkbox"
+        name={name}
+        value="on"
+        defaultChecked={defaultChecked}
+      />
+      {label}
+    </label>
+  );
+}
+
 /** When the event ends, posted under `endDate`. */
 export function EndDateTimeField(
   props: Omit<
@@ -254,6 +282,8 @@ export function EndDateTimeField(
  * No channel list (Discord API hiccup) degrades to the end date only — the
  * action leaves channels untouched when they aren't submitted. A draft whose
  * public page announces its start also gets a "Starts" field (`plannedStart`).
+ * An event that can start and end by itself gets a tick box for each
+ * (`autoStart`, `autoEnd`).
  */
 export function EventSettingsForm({
   endDate,
@@ -262,6 +292,8 @@ export function EventSettingsForm({
   approvalsChannelId,
   announcementsChannelId,
   submissionsChannelId,
+  autoStart,
+  autoEnd,
   errors,
 }: {
   /** The end to show in the field; omit when the event has no real one yet */
@@ -276,6 +308,9 @@ export function EventSettingsForm({
   announcementsChannelId: string;
   /** A bingo's submissions channel, null for none. Omit to leave the picker out. */
   submissionsChannelId?: string | null;
+  /** Whether it starts / ends by itself. Omit either to leave its box out. */
+  autoStart?: boolean;
+  autoEnd?: boolean;
   errors?: string[] | null;
 }) {
   const pendingIntent = usePendingIntent();
@@ -306,6 +341,20 @@ export function EventSettingsForm({
             submissionsChannelId={submissionsChannelId}
           />
         )}
+        {autoStart !== undefined && (
+          <OnOffField
+            name="autoStart"
+            label="Start by itself at the start time"
+            defaultChecked={autoStart}
+          />
+        )}
+        {autoEnd !== undefined && (
+          <OnOffField
+            name="autoEnd"
+            label="End by itself at the end time"
+            defaultChecked={autoEnd}
+          />
+        )}
         <Button
           type="submit"
           disabled={pendingIntent !== null}
@@ -314,6 +363,13 @@ export function EventSettingsForm({
           Save settings
         </Button>
       </Form>
+      {autoEnd !== undefined && (
+        <Text as="p" size="3" className="mt-2 text-gray-500">
+          Ending by itself: at the end time no more drops are taken, and the
+          bingo closes with its final standings once staff have approved or
+          rejected the ones still waiting.
+        </Text>
+      )}
       {errors && <ActionErrors errors={errors} />}
     </>
   );

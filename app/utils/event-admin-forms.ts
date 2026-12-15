@@ -54,6 +54,15 @@ export const localDateTimeInputToIso = (value: string): string => {
   return local.isValid() ? local.toISOString() : '';
 };
 
+/**
+ * What an on/off field posted (`OnOffField`: "off" always, then "on" when ticked).
+ * Undefined when the form did not carry the field at all.
+ */
+export const parseOnOff = (
+  values: FormDataEntryValue[],
+): boolean | undefined =>
+  values.length > 0 ? values[values.length - 1] === 'on' : undefined;
+
 /** What a clearable date field posts once its date has been deleted. */
 export const CLEARED_DATE = 'clear';
 

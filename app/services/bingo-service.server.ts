@@ -142,6 +142,11 @@ export interface IBingoEvent {
   fixedEnd?: boolean;
   /** When staff expect to start a draft; null or absent when not set */
   plannedStart?: string | null;
+  /** It starts at `plannedStart` / ends at `endDate` by itself */
+  autoStart?: boolean;
+  autoEnd?: boolean;
+  /** Running past its end: no more drops are taken while staff resolve the last */
+  timeUp?: boolean;
   /** The bingo's own rules, as plain text. Absent from a list of bingos. */
   rules?: string | null;
   links?: IBingoLink[];

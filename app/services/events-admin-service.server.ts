@@ -443,6 +443,9 @@ export const updateBingoSettings = (
     boardRevealed?: boolean;
     /** null stops the posts of submitted drops */
     submissionsChannelId?: string | null;
+    /** Start at the planned start (drafts) / end at the end by itself */
+    autoStart?: boolean;
+    autoEnd?: boolean;
     /** What the bingo says about itself; null clears, and links replace the list */
     rules?: string | null;
     links?: IBingoLink[];

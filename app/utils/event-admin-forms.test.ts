@@ -7,6 +7,7 @@ import {
   parseEndDate,
   parseBingoPage,
   parseCompetitionId,
+  parseOnOff,
   parsePlannedStart,
   revalidateAfterFailedActions,
   toLocalDateTimeInput,
@@ -184,6 +185,14 @@ describe('parseBingoPage', () => {
     expect(errorsOf({ competition: 'december bingo' })).toEqual([
       'Give the competition as its id, or paste its Wise Old Man link.',
     ]);
+  });
+});
+
+describe('parseOnOff', () => {
+  it('reads a ticked box, an unticked one, and a form without the field', () => {
+    expect(parseOnOff(['off', 'on'])).toBe(true);
+    expect(parseOnOff(['off'])).toBe(false);
+    expect(parseOnOff([])).toBeUndefined();
   });
 });
 
