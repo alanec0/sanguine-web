@@ -350,6 +350,14 @@ const ranked = (teams: UnrankedStanding[]): IAdminBingoStanding[] =>
     .map((team, _, sorted) => ({
       ...team,
       rank: sorted.findIndex(other => other.points === team.points) + 1,
+      // Not replayed from the board as the API does: the score climbs evenly to
+      // its total across the team's approvals, enough to give the chart a shape
+      timeline: [...new Set(team.approvedDrops.map(drop => drop.approvedAt))]
+        .sort()
+        .map((at, i, times) => ({
+          at,
+          points: Math.round((team.points * (i + 1)) / times.length),
+        })),
     }));
 
 const standings: IAdminBingoStanding[] = ranked([

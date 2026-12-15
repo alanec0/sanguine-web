@@ -97,6 +97,12 @@ export interface IBingoDrop {
  * A team and its board. Every team plays the same grid, but its progress is
  * its own: `tiles` is that team's state on each tile, in grid order.
  */
+/** A team's score from one moment on, until its next change */
+export interface IBingoScorePoint {
+  at: string;
+  points: number;
+}
+
 export interface IBingoStanding {
   teamId: string;
   name: string;
@@ -111,6 +117,8 @@ export interface IBingoStanding {
   lastProgressAt: string | null;
   tiles: IBingoTileStanding[];
   lines: IBingoTeamLine[];
+  /** The score after each change to it, oldest first. Absent on older API deploys. */
+  timeline?: IBingoScorePoint[];
   approvedDrops: IBingoDrop[];
 }
 

@@ -32,8 +32,10 @@ export const CHART_HUE = '#E2564A';
  */
 export const COMPOSITION_HUES = ['#E2564A', '#3987e5', '#c98500', '#199e70'];
 
-const GRID = '#1F2937';
-const TICK = { fill: '#9CA3AF', fontSize: 14 };
+export const CHART_GRID = '#1F2937';
+export const CHART_TICK = { fill: '#9CA3AF', fontSize: 14 };
+const GRID = CHART_GRID;
+const TICK = CHART_TICK;
 const VALUE_LABEL = { fill: '#E5E7EB', fontSize: 14 };
 const BAR_SIZE = 20;
 

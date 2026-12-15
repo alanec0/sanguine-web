@@ -10,6 +10,7 @@ import {
   sumGainsByMember,
   tallyItems,
   type IBingoStatsDrop,
+  scoreSeries,
 } from './bingo-stats';
 import { buildItemNameIndex } from './item-match';
 
@@ -265,5 +266,55 @@ describe('guestKeys', () => {
     expect(guestKeys(['910000000000000001', '920000000000000002'])).toEqual(
       keys,
     );
+  });
+});
+
+describe('scoreSeries', () => {
+  const teams = [
+    {
+      teamId: 'a',
+      timeline: [
+        { at: '2026-08-11T10:00:00.000Z', points: 2 },
+        { at: '2026-08-12T10:00:00.000Z', points: 13 },
+      ],
+    },
+    { teamId: 'b', timeline: [{ at: '2026-08-11T12:00:00.000Z', points: 5 }] },
+    { teamId: 'c', timeline: [] },
+  ];
+
+  it('gives every team a score at every moment any team changed', () => {
+    const rows = scoreSeries(
+      teams,
+      '2026-08-10T00:00:00.000Z',
+      '2026-08-13T00:00:00.000Z',
+    );
+
+    expect(rows.map(row => new Date(row.at).toISOString())).toEqual([
+      '2026-08-10T00:00:00.000Z',
+      '2026-08-11T10:00:00.000Z',
+      '2026-08-11T12:00:00.000Z',
+      '2026-08-12T10:00:00.000Z',
+      '2026-08-13T00:00:00.000Z',
+    ]);
+    expect(rows.map(row => [row.scores.a, row.scores.b, row.scores.c])).toEqual(
+      [
+        [0, 0, 0],
+        [2, 0, 0],
+        [2, 5, 0],
+        [13, 5, 0],
+        [13, 5, 0],
+      ],
+    );
+  });
+
+  it('starts at the first change when one predates the start', () => {
+    const rows = scoreSeries(
+      teams,
+      '2026-08-11T11:00:00.000Z',
+      '2026-08-11T11:00:00.000Z',
+    );
+
+    expect(rows).toHaveLength(4);
+    expect(rows[0].scores).toEqual({ a: 2, b: 0, c: 0 });
   });
 });

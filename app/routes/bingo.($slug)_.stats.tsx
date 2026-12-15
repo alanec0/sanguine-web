@@ -20,6 +20,7 @@ import { getCompetitionByIdOrNull } from '~/services/wom-api-service.server';
 import { getItemNames } from '~/services/osrs-wiki-prices-service.server';
 import { getAllUserAlts } from '~/data/user';
 import { PageHeader } from '~/components/PageHeader';
+import { BingoScoreChart } from '~/components/BingoScoreChart';
 import { SectionHeading } from '~/components/SectionHeading';
 import { EmptyState } from '~/components/EmptyState';
 import { HeaderFact } from '~/components/HeaderFact';
@@ -41,6 +42,7 @@ import { distinct } from '~/utils/tile-race-stats';
 import {
   buildMemberStats,
   buildTeamTotals,
+  scoreSeries,
   canonicalizeDropItems,
   groupBingoDropsByTile,
   guestKeys,
@@ -121,6 +123,7 @@ const loadStats = async (ref: string) => {
   if (!bingo || bingo.event.status === 'DRAFT') {
     return { stats: null, slug };
   }
+  const now = new Date().toISOString();
   const rosters = (adminBingo?.standings ?? []).map(standing => ({
     teamId: standing.teamId,
     memberIds: standing.memberDiscordIds,
@@ -240,6 +243,15 @@ const loadStats = async (ref: string) => {
           getTileImageUrl(tile.name, tile.description ?? undefined),
         quantity: tile.quantity,
       })),
+      // Each team's score from the start to now, or to the end once it is over
+      scoreRows: scoreSeries(
+        bingo.standings.map(standing => ({
+          teamId: standing.teamId,
+          timeline: standing.timeline ?? [],
+        })),
+        bingo.event.startDate,
+        now < bingo.event.endDate ? now : bingo.event.endDate,
+      ),
       teams: bingo.standings.map(standing => ({
         teamId: standing.teamId,
         name: standing.name,
@@ -343,7 +355,7 @@ export default function BingoStats() {
     );
   }
 
-  const { event, competition, tiles, teams, members, drops } = stats;
+  const { event, competition, tiles, teams, members, drops, scoreRows } = stats;
   const colorByTeamId = assignTeamColors(teams, BINGO_TEAM_COLORS);
   const teamName = (teamId: string): string =>
     teams.find(team => team.teamId === teamId)?.name ?? 'Unknown team';
@@ -660,6 +672,21 @@ export default function BingoStats() {
             </Table.Body>
           </Table.Root>
         </Box>
+
+        {/* A start, an end and at least one change between them */}
+        {scoreRows.length > 2 && (
+          <Box>
+            <SectionHeading title="Score over time" />
+            <BingoScoreChart
+              rows={scoreRows}
+              teams={teams.map(team => ({
+                teamId: team.teamId,
+                name: team.name,
+                color: colorByTeamId[team.teamId],
+              }))}
+            />
+          </Box>
+        )}
 
         {hasMembers && (
           <Box>

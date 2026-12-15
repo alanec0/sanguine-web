@@ -48,6 +48,7 @@ const toPublic = (bingo: IAdminBingo): IBingo => ({
     lastProgressAt: standing.lastProgressAt,
     tiles: bingo.board.revealed === false ? [] : standing.tiles,
     lines: standing.lines,
+    timeline: standing.timeline,
     approvedDrops: standing.approvedDrops.map(drop => ({
       tileId: drop.tileId,
       tileIndex: drop.tileIndex,
