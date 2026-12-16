@@ -3,14 +3,14 @@ import type {
   IPersonalBest,
   IPersonalBestParticipation,
 } from '~/data/personal-bests';
-import { comparePbTimes, isDefunctPersonalBest } from '~/utils/personal-bests';
+import { isDefunctPersonalBest } from '~/utils/personal-bests';
 
-// Same screening and ranking as the real data layer.
-const ranked = (rows: IPersonalBest[]) =>
-  rows.filter(pb => !isDefunctPersonalBest(pb)).sort(comparePbTimes);
+// Same screening as the real data layer, and like it in no particular order.
+const screened = (rows: IPersonalBest[]) =>
+  rows.filter(pb => !isDefunctPersonalBest(pb));
 
 export const getAllPersonalBests = async (): Promise<IPersonalBest[]> =>
-  ranked(MOCK_PERSONAL_BESTS);
+  screened(MOCK_PERSONAL_BESTS);
 
 export const getPersonalBestCategoryKeysForDiscordId = async (
   discordId: string,
@@ -27,7 +27,7 @@ export const getPersonalBestCategoryKeysForDiscordId = async (
 export const getPersonalBestsByCategoryKeys = async (
   categoryKeys: string[],
 ): Promise<IPersonalBest[]> =>
-  ranked(
+  screened(
     MOCK_PERSONAL_BESTS.filter(pb => categoryKeys.includes(pb.categoryKey)),
   );
 

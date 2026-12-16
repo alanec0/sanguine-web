@@ -924,6 +924,10 @@ const PB_CATEGORIES: [bossName: string, scale: number][] = [
   ['Zulrah', 1],
 ];
 
+// The bot's key for a (boss, invocation, team size) bucket.
+const pbCategoryKey = (bossName: string, scale: number, raidLevel?: number) =>
+  `${bossName.toLowerCase()}|${raidLevel ?? 0}|${scale}`;
+
 const buildPersonalBests = (): MockPersonalBest[] =>
   Array.from({ length: 30 }, () => {
     const [bossName, scale] = faker.helpers.arrayElement(PB_CATEGORIES);
@@ -935,7 +939,7 @@ const buildPersonalBests = (): MockPersonalBest[] =>
       id: objectId(),
       bossName,
       scale,
-      categoryKey: `${bossName.toLowerCase().replace(/\s+/g, '_')}:${scale}`,
+      categoryKey: pbCategoryKey(bossName, scale),
       timeDisplay: `${minutes}:${String(seconds).padStart(2, '0')}.0`,
       timeSeconds,
       isPreciseTime: true,
@@ -985,7 +989,168 @@ const buildDoomPersonalBests = (): MockPersonalBest[] => {
   return [...delveRows, legacyTimeRow];
 };
 
+// In no fixture roster: someone who set records and has since left the clan.
+const DEPARTED_DISCORD_ID = '100000000000000001';
+
+interface IPbCaseRun {
+  // As submitted: "m:ss.dd" with precise timing on, "m:ss" without, sometimes zero-padded.
+  time: string;
+  // The team, as positions in MOCK_USERS; 'gone' is the departed member.
+  who: (number | 'gone')[];
+  on: string;
+  // The alt the first of them ran on.
+  alt?: string;
+}
+
+// Hand-written records for the cases the personal bests page has to get right. None of it is
+// random, and the runs are listed out of order on purpose: nothing may rely on arrival order.
+const PB_CASES: {
+  bossName: string;
+  scale: number;
+  raidLevel?: number;
+  runs: IPbCaseRun[];
+}[] = [
+  {
+    // A departed member holds the fastest time: it is off the board and the next one is the record.
+    // One member holds two times (only the faster shows), one is zero-padded and imprecise.
+    bossName: 'Araxxor',
+    scale: 1,
+    runs: [
+      { time: '0:51.60', who: [1], on: '2026-12-10' },
+      { time: '0:53.40', who: [2], on: '2026-08-20' },
+      { time: '0:44.40', who: ['gone'], on: '2026-06-02' },
+      { time: '00:54', who: [3], on: '2026-08-31' },
+      { time: '0:46.80', who: [4], on: '2026-07-21' },
+      { time: '0:58.20', who: [4], on: '2026-07-02' },
+      { time: '1:02.40', who: [5], on: '2026-09-14', alt: 'Spider Alt' },
+    ],
+  },
+  {
+    // The only record belongs to someone who has left: the whole board goes.
+    bossName: 'Kraken',
+    scale: 1,
+    runs: [{ time: '00:13', who: ['gone'], on: '2026-04-11' }],
+  },
+  {
+    // The faster team has a member who left: that record is off the board and the slower one,
+    // all current members, is the record.
+    bossName: 'Theatre of Blood (HM)',
+    scale: 4,
+    runs: [
+      { time: '21:30.60', who: [6, 7, 8, 9], on: '2026-10-03' },
+      { time: '19:02.40', who: [1, 2, 'gone', 3], on: '2026-05-19' },
+    ],
+  },
+  {
+    // An exact tie: the one set first ranks first.
+    bossName: 'Duke Sucellus',
+    scale: 1,
+    runs: [
+      { time: '0:29.40', who: [10], on: '2026-09-01' },
+      { time: '0:36.60', who: [12], on: '2026-03-30' },
+      { time: '0:29.40', who: [11], on: '2026-04-15' },
+      { time: '0:24.00', who: [1], on: '2026-11-08' },
+    ],
+  },
+  {
+    bossName: 'Tombs of Amascut (Expert Mode)',
+    scale: 2,
+    raidLevel: 300,
+    runs: [{ time: '18:20.40', who: [4, 13], on: '2026-02-17' }],
+  },
+  {
+    bossName: 'Tombs of Amascut (Expert Mode)',
+    scale: 1,
+    raidLevel: 500,
+    runs: [
+      { time: '27:10.20', who: [14], on: '2026-07-09' },
+      { time: '31:44', who: [2], on: '2026-08-12' },
+    ],
+  },
+  {
+    bossName: 'Chambers of Xeric (CM)',
+    scale: 1,
+    runs: [
+      { time: '34:05.40', who: [15], on: '2026-01-22' },
+      { time: '24:54.60', who: [16], on: '2026-10-28' },
+      { time: '29:22.20', who: [5], on: '2026-06-06' },
+    ],
+  },
+  {
+    bossName: "Phosani's Nightmare",
+    scale: 1,
+    runs: [
+      { time: '4:11.40', who: [17], on: '2026-03-03' },
+      { time: '4:07.20', who: [6], on: '2026-11-21' },
+      { time: '4:33.00', who: [18], on: '2026-05-05' },
+      { time: '4:09.00', who: [1], on: '2026-09-27' },
+      { time: '4:31.20', who: [19], on: '2026-04-01' },
+    ],
+  },
+  {
+    bossName: 'The Corrupted Gauntlet',
+    scale: 1,
+    runs: [
+      { time: '5:28.80', who: [7], on: '2026-02-02' },
+      { time: '4:24.60', who: [3], on: '2026-08-08' },
+    ],
+  },
+  {
+    bossName: 'Nex',
+    scale: 2,
+    runs: [
+      { time: '6:48', who: [8, 'gone'], on: '2026-03-12' },
+      { time: '6:42', who: [9, 10], on: '2026-06-25' },
+    ],
+  },
+  {
+    bossName: 'Sol Heredit',
+    scale: 1,
+    runs: [
+      { time: '23:07.20', who: [11], on: '2026-01-30' },
+      { time: '15:12.60', who: [12], on: '2026-07-17' },
+      { time: '17:48', who: [13], on: '2026-10-11' },
+    ],
+  },
+];
+
+const pbCaseSeconds = (time: string) => {
+  const [minutes, seconds] = time.split(':').map(Number);
+  return minutes * 60 + seconds;
+};
+
+const buildPersonalBestCases = (): MockPersonalBest[] =>
+  PB_CASES.flatMap(({ bossName, scale, raidLevel, runs }, caseIndex) =>
+    runs.map(({ time, who, on, alt }, runIndex) => {
+      const isPreciseTime = time.includes('.');
+      const timeSeconds = pbCaseSeconds(time);
+      return {
+        id: `pbcase${caseIndex}run${runIndex}`.padEnd(24, '0'),
+        bossName,
+        raidLevel,
+        scale,
+        categoryKey: pbCategoryKey(bossName, scale, raidLevel),
+        timeDisplay: time,
+        timeSeconds,
+        isPreciseTime,
+        effectiveTimeSeconds: timeSeconds + (isPreciseTime ? 0 : 0.4),
+        participantDiscordIds: who.map(position =>
+          position === 'gone'
+            ? DEPARTED_DISCORD_ID
+            : MOCK_USERS[position].discordId,
+        ),
+        participantAltNames: who.map((_, index) =>
+          index === 0 ? alt ?? '' : '',
+        ),
+        proofMessageUrl:
+          runIndex % 3 === 2 ? undefined : 'https://discord.com/channels/0/0/0',
+        createdAt: `${on}T12:00:00.000Z`,
+      };
+    }),
+  );
+
 export const MOCK_PERSONAL_BESTS: MockPersonalBest[] = [
   ...buildPersonalBests(),
   ...buildDoomPersonalBests(),
+  ...buildPersonalBestCases(),
 ];

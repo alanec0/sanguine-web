@@ -1,7 +1,8 @@
-import { Fragment } from 'react';
+import { Fragment, MouseEventHandler } from 'react';
 import { Link } from 'react-router';
 import { Text } from '@radix-ui/themes';
 import {
+  formatPbTimeDisplay,
   IMPRECISE_PB_PENALTY_SECONDS,
   resolvePbParticipants,
 } from '~/utils/personal-bests';
@@ -19,12 +20,13 @@ interface IPbTimeProps {
 // two decimal digits to match precise times) so the column reads uniformly. The "*" is
 // deliberately unexplained. toFixed avoids float noise (0.4 * 100 !== 40 in JS).
 export function PbTime({ timeDisplay, isPreciseTime }: IPbTimeProps) {
+  const time = formatPbTimeDisplay(timeDisplay);
   if (isPreciseTime) {
-    return <>{timeDisplay}</>;
+    return <>{time}</>;
   }
   return (
     <>
-      {timeDisplay}.{IMPRECISE_PB_PENALTY_SECONDS.toFixed(2).slice(2)}
+      {time}.{IMPRECISE_PB_PENALTY_SECONDS.toFixed(2).slice(2)}
       <span className="text-gray-400">*</span>
     </>
   );
@@ -36,6 +38,8 @@ interface IPbTeamProps {
   nameByDiscordId: Record<string, string>;
   // Index-aligned with participantDiscordIds: the alt a participant ran on, or '' for their main.
   participantAltNames?: string[];
+  // For a team shown inside a clickable row: lets the row keep a name's click to itself.
+  onNameClick?: MouseEventHandler<HTMLAnchorElement>;
 }
 
 // Renders a PB's roster as comma-separated member links, alphabetised so the same team always
@@ -47,6 +51,7 @@ export function PbTeam({
   participantDiscordIds,
   nameByDiscordId,
   participantAltNames,
+  onNameClick,
 }: IPbTeamProps) {
   const members = resolvePbParticipants(
     participantDiscordIds,
@@ -61,6 +66,7 @@ export function PbTeam({
           {member.isMember ? (
             <Link
               to={`/users/${member.discordId}`}
+              onClick={onNameClick}
               className="text-sanguine-bright transition-colors hover:text-white"
             >
               {member.displayName}

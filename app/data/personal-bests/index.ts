@@ -1,6 +1,5 @@
 import { prisma } from '~/utils/db.server';
 import {
-  comparePbTimes,
   derivePbPrecision,
   IMPRECISE_PB_PENALTY_SECONDS,
   isDefunctPersonalBest,
@@ -89,20 +88,17 @@ const toPersonalBest = (row: PersonalBestRow): IPersonalBest => {
   };
 };
 
-// Maps rows to the clean shape, drops defunct records (pre-delve Doom times), and ranks them.
-// Sorted in app code (not the DB) so legacy rows missing effectiveTimeSeconds rank correctly —
-// downstream grouping relies on this best-first order (times ascending, delves descending).
-const rankPersonalBests = (rows: PersonalBestRow[]): IPersonalBest[] =>
-  rows
-    .map(toPersonalBest)
-    .filter(pb => !isDefunctPersonalBest(pb))
-    .sort(comparePbTimes);
+// Maps rows to the clean shape and drops defunct records (pre-delve Doom times). The rows come
+// back in no particular order: ranking is done per category by the builders in
+// ~/utils/personal-bests (rankByCategory), never across a list that mixes bosses.
+const toPersonalBests = (rows: PersonalBestRow[]): IPersonalBest[] =>
+  rows.map(toPersonalBest).filter(pb => !isDefunctPersonalBest(pb));
 
 export const getAllPersonalBests = async (): Promise<IPersonalBest[]> => {
   const rows = await prisma.personalBests.findMany({
     select: PERSONAL_BEST_SELECT,
   });
-  return rankPersonalBests(rows);
+  return toPersonalBests(rows);
 };
 
 // The distinct categories a member has a PB in. Only the fields needed to key and screen out
@@ -135,7 +131,7 @@ export const getPersonalBestsByCategoryKeys = async (
     where: { categoryKey: { in: categoryKeys } },
     select: PERSONAL_BEST_SELECT,
   });
-  return rankPersonalBests(rows);
+  return toPersonalBests(rows);
 };
 
 export interface IPersonalBestParticipation {

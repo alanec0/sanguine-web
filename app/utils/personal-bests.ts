@@ -38,10 +38,6 @@ export const derivePbPrecision = (
   isDelveBoss(pb.bossName) ||
   (pb.isPreciseTime ?? pb.timeDisplay.includes('.'));
 
-// What the result column is called for a boss: delve bosses log a depth, everything else a time.
-export const pbResultNoun = (bossName: string): 'delve' | 'time' =>
-  isDelveBoss(bossName) ? 'delve' : 'time';
-
 // The fields ranking needs — kept narrow so tests and partial rows can use the comparator too.
 type PbTimeLike = Pick<
   IPersonalBest,
@@ -93,20 +89,27 @@ export const resolvePbParticipants = (
     };
   });
 
-// A (boss, scale, invocation) bucket with its fastest times, fastest first.
+// The records that still belong on a board: those whose every participant is still in the clan.
+// A record leaves the boards as soon as anyone who set it leaves, a team's included, so a board
+// only ever names current members.
+export const heldByCurrentMembers = (
+  personalBests: IPersonalBest[],
+  isCurrentMember: (discordId: string) => boolean,
+): IPersonalBest[] =>
+  personalBests.filter(pb => pb.participantDiscordIds.every(isCurrentMember));
+
+// The game writes a time under ten minutes with one minute digit ("0:58"), but submissions are
+// typed by hand and some arrive padded ("00:58"). Shown unpadded so a column of times lines up.
+export const formatPbTimeDisplay = (timeDisplay: string): string =>
+  timeDisplay.replace(/^0(\d:)/, '$1');
+
+// A (boss, scale, invocation) bucket with each team's best result, best first.
 export interface ICategoryLeaderboard {
   categoryKey: string;
   bossName: string;
   scale: number;
   raidLevel?: number;
   entries: IPersonalBest[];
-}
-
-// A boss and all of its categories (e.g. Theatre of Blood → Solo, Duo, Trio…).
-export interface IBossLeaderboard {
-  bossName: string;
-  categories: ICategoryLeaderboard[];
-  totalEntries: number;
 }
 
 // One of a member's category bests, with where that time ranks against the whole clan.
@@ -148,8 +151,38 @@ export const formatCategoryLabel = (
     ? bossName
     : `${bossName} — ${formatScaleLabel(scale, raidLevel)}`;
 
-const sortCategories = (a: ICategoryLeaderboard, b: ICategoryLeaderboard) =>
-  (a.raidLevel ?? 0) - (b.raidLevel ?? 0) || a.scale - b.scale;
+const sortCategories = (
+  a: Pick<ICategoryLeaderboard, 'bossName' | 'scale' | 'raidLevel'>,
+  b: Pick<ICategoryLeaderboard, 'bossName' | 'scale' | 'raidLevel'>,
+) =>
+  a.bossName.localeCompare(b.bossName) ||
+  (a.raidLevel ?? 0) - (b.raidLevel ?? 0) ||
+  a.scale - b.scale;
+
+// Groups records by category and ranks each group best first. This is the only place records are
+// put in order, and it is always one category at a time: comparePbTimes means nothing between
+// bosses (a time is better smaller, a delve better bigger), so sorting a mixed list with it gives
+// an order that contradicts itself and scrambles every board. On an exact tie the record set
+// first ranks higher, so the order never depends on how the database returned the rows.
+const rankByCategory = (
+  personalBests: IPersonalBest[],
+): Map<string, IPersonalBest[]> => {
+  const byCategory = personalBests.reduce((map, pb) => {
+    map.set(pb.categoryKey, [...(map.get(pb.categoryKey) ?? []), pb]);
+    return map;
+  }, new Map<string, IPersonalBest[]>());
+
+  return new Map(
+    [...byCategory].map(([categoryKey, categoryPbs]) => [
+      categoryKey,
+      [...categoryPbs].sort(
+        (a, b) =>
+          comparePbTimes(a, b) ||
+          (Date.parse(a.createdAt) || 0) - (Date.parse(b.createdAt) || 0),
+      ),
+    ]),
+  );
+};
 
 // Order-independent identity of the team that set a PB: the sorted set of participant Discord IDs.
 // Alt labels are intentionally ignored — credit always flows to the Discord owner, so a player on
@@ -157,69 +190,49 @@ const sortCategories = (a: ICategoryLeaderboard, b: ICategoryLeaderboard) =>
 const participantSetKey = (pb: IPersonalBest): string =>
   [...new Set(pb.participantDiscordIds)].sort().join(',');
 
-// Collapses a best-first list to each distinct team's best result. Input must already be ranked
-// (the data layer sorts via comparePbTimes: times ascending, delves descending), so a team's first
-// appearance is its best; order is preserved, so the result stays best-first. A team that holds several fast times therefore
-// occupies a single slot, so more of the clan lands on the board rather than one team taking every
-// spot. This is the shared "one entry per unique team" rule behind both the leaderboard and a
-// member's clan-wide rank.
-const fastestPerTeam = (
-  sortedPersonalBests: IPersonalBest[],
-): IPersonalBest[] => {
-  const seen = new Set<string>();
-  return sortedPersonalBests.reduce<IPersonalBest[]>((entries, pb) => {
-    const key = participantSetKey(pb);
-    if (!seen.has(key)) {
-      seen.add(key);
-      entries.push(pb);
-    }
-    return entries;
-  }, []);
-};
+// Collapses one category's best-first list (see rankByCategory) to each distinct team's best
+// result: a team's first appearance is its best, and order is preserved. A team that holds several
+// fast times therefore occupies a single slot, so more of the clan lands on the board rather than
+// one team taking every spot. This is the shared "one entry per unique team" rule behind both the
+// leaderboard and a member's clan-wide rank.
+const fastestPerTeam = (rankedCategoryPbs: IPersonalBest[]): IPersonalBest[] =>
+  rankedCategoryPbs.filter(
+    (pb, index) =>
+      rankedCategoryPbs.findIndex(
+        other => participantSetKey(other) === participantSetKey(pb),
+      ) === index,
+  );
 
-// Groups raw PBs into category leaderboards: each distinct team's best result, best first, up to
-// `limit` per category. Input is assumed ranked (the data layer sorts with comparePbTimes), so the
-// first result seen per team is already their best. Records are grouped
-// per category in full before trimming — capping during grouping would hide a team's
-// faster-but-later-grouped run.
+// Every category's team field: each distinct team's best result, best first.
+const teamFieldsByCategory = (
+  personalBests: IPersonalBest[],
+): Map<string, IPersonalBest[]> =>
+  new Map(
+    [...rankByCategory(personalBests)].map(([categoryKey, ranked]) => [
+      categoryKey,
+      fastestPerTeam(ranked),
+    ]),
+  );
+
+// Builds the category leaderboards from raw PBs in any order: each distinct team's best result,
+// best first, up to `limit` per category (every team when no limit is given). Categories come back
+// alphabetical by boss, then by invocation and team size.
 export const buildCategoryLeaderboards = (
   personalBests: IPersonalBest[],
-  limit = 5,
-): ICategoryLeaderboard[] => {
-  const byCategory = personalBests.reduce((map, pb) => {
-    const existing = map.get(pb.categoryKey);
-    if (existing) {
-      existing.push(pb);
-    } else {
-      map.set(pb.categoryKey, [pb]);
-    }
-    return map;
-  }, new Map<string, IPersonalBest[]>());
-
-  return [...byCategory.values()]
-    .map(categoryPbs => {
-      const first = categoryPbs[0];
+  limit = Infinity,
+): ICategoryLeaderboard[] =>
+  [...teamFieldsByCategory(personalBests).values()]
+    .map(teamField => {
+      const [first] = teamField;
       return {
         categoryKey: first.categoryKey,
         bossName: first.bossName,
         scale: first.scale,
         raidLevel: first.raidLevel,
-        entries: fastestPerTeam(categoryPbs).slice(0, limit),
+        entries: teamField.slice(0, limit),
       };
     })
-    .sort(
-      (a, b) => a.bossName.localeCompare(b.bossName) || sortCategories(a, b),
-    );
-};
-
-// Total submissions per category (independent of the display `limit`).
-export const countEntriesByCategory = (
-  personalBests: IPersonalBest[],
-): Map<string, number> =>
-  personalBests.reduce((map, pb) => {
-    map.set(pb.categoryKey, (map.get(pb.categoryKey) ?? 0) + 1);
-    return map;
-  }, new Map<string, number>());
+    .sort(sortCategories);
 
 // The distinct discordIds appearing across a set of PBs — the set of names that need resolving.
 export const collectParticipantDiscordIds = (
@@ -228,96 +241,102 @@ export const collectParticipantDiscordIds = (
   ...new Set(personalBests.flatMap(pb => pb.participantDiscordIds)),
 ];
 
-// Rolls category leaderboards up under their boss, alphabetical by boss name.
-export const buildBossLeaderboards = (
-  categories: ICategoryLeaderboard[],
-  entryCounts: Map<string, number>,
-): IBossLeaderboard[] => {
-  const byBoss = categories.reduce((map, category) => {
-    const existing = map.get(category.bossName);
-    const count =
-      entryCounts.get(category.categoryKey) ?? category.entries.length;
-    if (existing) {
-      existing.categories.push(category);
-      existing.totalEntries += count;
-    } else {
-      map.set(category.bossName, {
-        bossName: category.bossName,
-        categories: [category],
-        totalEntries: count,
-      });
-    }
-    return map;
-  }, new Map<string, IBossLeaderboard>());
-
-  return [...byBoss.values()]
-    .map(boss => ({
-      ...boss,
-      categories: [...boss.categories].sort(sortCategories),
-    }))
-    .sort((a, b) => a.bossName.localeCompare(b.bossName));
-};
-
-// A member's fastest time in each category they've appeared in, with its clan-wide rank measured
-// against unique teams (matching the leaderboard). `allInCategories` must contain every submission
-// for those categories so each team's best — and thus the full field of teams — is known.
+// A member's best result in each category they've appeared in, with its clan-wide rank measured
+// against unique teams: the same position the leaderboard shows it at. `allInCategories` must
+// contain every submission for those categories (in any order) so the full field of teams is known.
 export const buildUserCategoryBests = (
   discordId: string,
   allInCategories: IPersonalBest[],
-): IUserCategoryBest[] => {
-  // Group every submission by category once, then collapse each group to one entry per unique team,
-  // so rank/total are read from the relevant team field rather than re-scanning the whole set.
-  // Input is ranked (the data layer sorts with comparePbTimes), so each category slice stays
-  // best-first and fastestPerTeam keeps each team's best.
-  const submissionsByCategory = allInCategories.reduce((map, pb) => {
-    const existing = map.get(pb.categoryKey);
-    if (existing) {
-      existing.push(pb);
-    } else {
-      map.set(pb.categoryKey, [pb]);
-    }
-    return map;
-  }, new Map<string, IPersonalBest[]>());
-  const teamFieldByCategory = new Map(
-    [...submissionsByCategory].map(([key, entries]) => [
-      key,
-      fastestPerTeam(entries),
-    ]),
-  );
-
-  const userBestByCategory = allInCategories
-    .filter(pb => pb.participantDiscordIds.includes(discordId))
-    .reduce((map, pb) => {
-      // Queries are ranked best-first, so the first hit per category is already their best.
-      if (!map.has(pb.categoryKey)) {
-        map.set(pb.categoryKey, pb);
+): IUserCategoryBest[] =>
+  [...teamFieldsByCategory(allInCategories).values()]
+    .flatMap(teamField => {
+      // The field is best first, so the first entry with the member in it is their best, and
+      // where it sits is their rank.
+      const index = teamField.findIndex(pb =>
+        pb.participantDiscordIds.includes(discordId),
+      );
+      if (index < 0) {
+        return [];
       }
-      return map;
-    }, new Map<string, IPersonalBest>());
-
-  return [...userBestByCategory.values()]
-    .map(best => {
-      // The member's best is itself their team's entry in this field, so counting strictly-better
-      // teams gives a rank that can never exceed the team total.
-      const teamField = teamFieldByCategory.get(best.categoryKey) ?? [best];
-      return {
-        categoryKey: best.categoryKey,
-        bossName: best.bossName,
-        scale: best.scale,
-        raidLevel: best.raidLevel,
-        best,
-        rank: teamField.filter(pb => comparePbTimes(pb, best) < 0).length + 1,
-        totalEntries: teamField.length,
-        userAltName:
-          best.participantAltNames[
-            best.participantDiscordIds.indexOf(discordId)
-          ] ?? '',
-      };
+      const best = teamField[index];
+      return [
+        {
+          categoryKey: best.categoryKey,
+          bossName: best.bossName,
+          scale: best.scale,
+          raidLevel: best.raidLevel,
+          best,
+          rank: index + 1,
+          totalEntries: teamField.length,
+          userAltName:
+            best.participantAltNames[
+              best.participantDiscordIds.indexOf(discordId)
+            ] ?? '',
+        },
+      ];
     })
-    .sort(
-      (a, b) =>
-        a.bossName.localeCompare(b.bossName) ||
-        (a.raidLevel ?? 0) - (b.raidLevel ?? 0) ||
-        a.scale - b.scale,
-    );
+    .sort(sortCategories);
+
+// What a search can find a board by: the boss, its initials the way players say them ("tob",
+// "cox", "cg": a leading "The" is not part of them) and its team size.
+const boardSearchText = (board: ICategoryLeaderboard): string => {
+  const words = board.bossName
+    .toLowerCase()
+    .split(/[^a-z0-9']+/)
+    .filter(Boolean);
+  const initials = words
+    .slice(words[0] === 'the' ? 1 : 0)
+    .map(word => word[0])
+    .join('');
+  return `${board.bossName} ${initials} ${formatScaleLabel(
+    board.scale,
+    board.raidLevel,
+  )}`.toLowerCase();
+};
+
+// A member name is only searched for from two letters up: one letter is in nearly every name.
+const MEMBER_SEARCH_MIN_LENGTH = 2;
+
+export interface IPbBoardSearchResult {
+  board: ICategoryLeaderboard;
+  // Ids of the board's entries set by a member the search named, in board order. Empty when the
+  // board was found by its boss alone.
+  memberHitIds: string[];
+}
+
+// Narrows the boards to those a search names: by boss (every word of the search must be in the
+// boss name, its initials or its team size), or by a member on the board (the whole search inside
+// their name, or the name of the alt they ran on). An empty search keeps every board.
+export const searchPbBoards = (
+  boards: ICategoryLeaderboard[],
+  query: string,
+  nameByDiscordId: Record<string, string>,
+): IPbBoardSearchResult[] => {
+  const needle = query.trim().toLowerCase();
+  if (!needle) {
+    return boards.map(board => ({ board, memberHitIds: [] }));
+  }
+  const words = needle.split(/\s+/);
+  const namesMember = (entry: IPersonalBest) =>
+    entry.participantDiscordIds.some((discordId, index) => {
+      const mainName = nameByDiscordId[discordId];
+      return (
+        mainName != null &&
+        [mainName, entry.participantAltNames[index] ?? ''].some(name =>
+          name.toLowerCase().includes(needle),
+        )
+      );
+    });
+
+  return boards.flatMap(board => {
+    const memberHitIds =
+      needle.length >= MEMBER_SEARCH_MIN_LENGTH
+        ? board.entries.filter(namesMember).map(entry => entry.id)
+        : [];
+    const text = boardSearchText(board);
+    const namesBoss = words.every(word => text.includes(word));
+    return namesBoss || memberHitIds.length > 0
+      ? [{ board, memberHitIds }]
+      : [];
+  });
 };

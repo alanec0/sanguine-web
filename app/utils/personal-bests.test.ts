@@ -5,13 +5,15 @@ import {
   buildUserCategoryBests,
   comparePbTimes,
   derivePbPrecision,
+  formatPbTimeDisplay,
+  heldByCurrentMembers,
   isDefunctPersonalBest,
+  searchPbBoards,
 } from './personal-bests';
 
-// Minimal PB factory — only the fields the leaderboard logic reads. Times are passed already
-// ascending, matching the effective-time-ascending order the data layer returns. Precision and
-// effective time are derived the same way the data layer derives them for legacy rows, unless a
-// test overrides them explicitly.
+// Minimal PB factory — only the fields the leaderboard logic reads. Precision and effective time
+// are derived the same way the data layer derives them for legacy rows, unless a test overrides
+// them explicitly.
 const pb = (overrides: Partial<IPersonalBest>): IPersonalBest => {
   const merged = {
     id: overrides.timeDisplay ?? 'id',
@@ -105,12 +107,12 @@ describe('delve bosses', () => {
   });
 
   it('builds a deepest-first leaderboard with one slot per delver', () => {
-    // Pre-ranked by the data layer: deepest first, with one delver holding two depths.
+    // In no particular order, with one delver holding two depths.
     const records = [
-      delve(100, { participantDiscordIds: ['a'] }),
-      delve(57, { participantDiscordIds: ['b'] }),
       delve(38, { participantDiscordIds: ['a'] }),
       delve(12, { participantDiscordIds: ['c'] }),
+      delve(100, { participantDiscordIds: ['a'] }),
+      delve(57, { participantDiscordIds: ['b'] }),
     ];
 
     const [category] = buildCategoryLeaderboards(records, 5);
@@ -352,5 +354,260 @@ describe('buildUserCategoryBests', () => {
     // x+y (either order) is one team ahead of x+me, so 'me' is 2nd of 2 teams.
     expect(best.rank).toBe(2);
     expect(best.totalEntries).toBe(2);
+  });
+});
+
+// A solo time for one boss, from one member.
+const time = (
+  bossName: string,
+  timeSeconds: number,
+  discordId: string,
+  overrides: Partial<IPersonalBest> = {},
+) =>
+  pb({
+    id: `${bossName}-${discordId}-${timeSeconds}`,
+    bossName,
+    categoryKey: `${bossName.toLowerCase()}|0|1`,
+    timeDisplay: `${Math.floor(timeSeconds / 60)}:${(timeSeconds % 60)
+      .toFixed(2)
+      .padStart(5, '0')}`,
+    timeSeconds,
+    participantDiscordIds: [discordId],
+    ...overrides,
+  });
+
+describe('ordering does not depend on the order records arrive in', () => {
+  // The bug this guards: the data layer used to sort every boss's records in one list with
+  // comparePbTimes, which ranks delves deepest first and times fastest first. Mixed together that
+  // comparator contradicts itself, and the sort left every board scrambled.
+  const araxxor = [51.6, 53.4, 54.6, 46.8, 49.2, 61.2].map((seconds, index) =>
+    time('Araxxor', seconds, `araxxor-${index}`),
+  );
+  const sol = [1387.2, 912.6, 1068, 1500.6].map((seconds, index) =>
+    time('Sol Heredit', seconds, `sol-${index}`),
+  );
+  const doom = [38, 100, 12, 57].map((level, index) =>
+    delve(level, {
+      id: `doom-${index}`,
+      participantDiscordIds: [`doom-${index}`],
+    }),
+  );
+  // Interleaved, so no boss's records sit together or in order.
+  const mixed = araxxor.flatMap((record, index) => [
+    record,
+    ...(doom[index] ? [doom[index]] : []),
+    ...(sol[index] ? [sol[index]] : []),
+  ]);
+
+  const secondsByBoss = (records: IPersonalBest[]) =>
+    Object.fromEntries(
+      buildCategoryLeaderboards(records).map(board => [
+        board.bossName,
+        board.entries.map(entry => entry.timeSeconds),
+      ]),
+    );
+
+  const expected = {
+    Araxxor: [46.8, 49.2, 51.6, 53.4, 54.6, 61.2],
+    'Doom of Mokhaiotl': [100, 57, 38, 12],
+    'Sol Heredit': [912.6, 1068, 1387.2, 1500.6],
+  };
+
+  it('ranks every board best first from a mixed list of bosses and delves', () => {
+    expect(secondsByBoss(mixed)).toEqual(expected);
+  });
+
+  it('gives the same boards whichever way the list is shuffled', () => {
+    expect(secondsByBoss([...mixed].reverse())).toEqual(expected);
+    expect(secondsByBoss([...doom, ...sol, ...araxxor])).toEqual(expected);
+  });
+
+  it("keeps a team's best, not whichever of its records arrived first", () => {
+    const [board] = buildCategoryLeaderboards([
+      time('Zulrah', 50, 'a'),
+      time('Zulrah', 45, 'b'),
+      time('Zulrah', 40, 'a'),
+    ]);
+
+    expect(board.entries.map(entry => entry.timeSeconds)).toEqual([40, 45]);
+  });
+
+  it('ranks a member from an unordered field', () => {
+    const [best] = buildUserCategoryBests('araxxor-0', [...mixed].reverse());
+
+    // 0:51.60 is the third-fastest of six.
+    expect(best.best.timeSeconds).toBe(51.6);
+    expect(best.rank).toBe(3);
+    expect(best.totalEntries).toBe(6);
+  });
+
+  it('puts the record set first ahead of a later one that only equals it', () => {
+    const later = time('Zulrah', 29.4, 'later', { createdAt: '2026-08-02' });
+    const earlier = time('Zulrah', 29.4, 'earlier', {
+      createdAt: '2026-03-01',
+    });
+
+    const [board] = buildCategoryLeaderboards([later, earlier]);
+    expect(board.entries.map(entry => entry.participantDiscordIds[0])).toEqual([
+      'earlier',
+      'later',
+    ]);
+
+    // The profile reads the same position the board shows.
+    expect(buildUserCategoryBests('later', [later, earlier])[0].rank).toBe(2);
+    expect(buildUserCategoryBests('earlier', [later, earlier])[0].rank).toBe(1);
+  });
+});
+
+describe('heldByCurrentMembers', () => {
+  const here = (discordId: string) => ['a', 'b'].includes(discordId);
+
+  it('drops a solo record whose holder has left', () => {
+    const kept = heldByCurrentMembers(
+      [time('Zulrah', 40, 'gone'), time('Zulrah', 45, 'a')],
+      here,
+    );
+
+    expect(kept.map(record => record.participantDiscordIds)).toEqual([['a']]);
+  });
+
+  it('drops a team record as soon as one of the team has left', () => {
+    const allHere = pb({ scale: 2, participantDiscordIds: ['a', 'b'] });
+    const oneGone = pb({
+      scale: 3,
+      participantDiscordIds: ['a', 'gone', 'b'],
+    });
+    const allGone = pb({ scale: 2, participantDiscordIds: ['gone', 'left'] });
+
+    expect(heldByCurrentMembers([oneGone, allHere, allGone], here)).toEqual([
+      allHere,
+    ]);
+  });
+
+  it('leaves nobody on a board who is not a current member', () => {
+    const boards = buildCategoryLeaderboards(
+      heldByCurrentMembers(
+        [
+          time('Zulrah', 40, 'gone'),
+          time('Zulrah', 45, 'a'),
+          pb({
+            id: 'duo',
+            bossName: 'Nex',
+            categoryKey: 'nex|0|2',
+            scale: 2,
+            participantDiscordIds: ['b', 'gone'],
+          }),
+        ],
+        here,
+      ),
+    );
+
+    // The Nex board held one record, with a departed member on it: the board is gone too.
+    expect(boards.map(board => board.bossName)).toEqual(['Zulrah']);
+    expect(
+      boards.flatMap(board =>
+        board.entries.flatMap(entry => entry.participantDiscordIds),
+      ),
+    ).toEqual(['a']);
+  });
+
+  it('moves the next team up once a departed holder is off the board', () => {
+    const records = [time('Zulrah', 40, 'gone'), time('Zulrah', 45, 'a')];
+
+    const [best] = buildUserCategoryBests(
+      'a',
+      heldByCurrentMembers(records, here),
+    );
+
+    expect(best.rank).toBe(1);
+    expect(best.totalEntries).toBe(1);
+  });
+});
+
+describe('formatPbTimeDisplay', () => {
+  it('drops the padding zero from a hand-typed time', () => {
+    expect(formatPbTimeDisplay('00:58')).toBe('0:58');
+    expect(formatPbTimeDisplay('00:43.20')).toBe('0:43.20');
+    expect(formatPbTimeDisplay('04:11.40')).toBe('4:11.40');
+  });
+
+  it('leaves everything else as submitted', () => {
+    expect(formatPbTimeDisplay('0:58')).toBe('0:58');
+    expect(formatPbTimeDisplay('10:05.40')).toBe('10:05.40');
+    expect(formatPbTimeDisplay('63:46.80')).toBe('63:46.80');
+    expect(formatPbTimeDisplay('Delve 100')).toBe('Delve 100');
+  });
+});
+
+describe('searchPbBoards', () => {
+  const names = { alice: 'Alice', bob: 'Bobby', carol: 'Carol' };
+  const boards = buildCategoryLeaderboards([
+    time('Zulrah', 40, 'alice'),
+    time('Zulrah', 45, 'bob'),
+    time('The Corrupted Gauntlet', 264.6, 'carol'),
+    pb({
+      id: 'tob-duo',
+      bossName: 'Theatre of Blood',
+      categoryKey: 'theatre of blood|0|2',
+      scale: 2,
+      participantDiscordIds: ['bob', 'gone'],
+      participantAltNames: ['Bob Alt', 'Gone Alt'],
+    }),
+    pb({
+      id: 'tob-trio',
+      bossName: 'Theatre of Blood',
+      categoryKey: 'theatre of blood|0|3',
+      scale: 3,
+      participantDiscordIds: ['alice', 'bob', 'carol'],
+      participantAltNames: ['', '', ''],
+    }),
+  ]);
+  const found = (query: string) =>
+    searchPbBoards(boards, query, names).map(result => [
+      result.board.categoryKey,
+      result.memberHitIds,
+    ]);
+
+  it('keeps every board for an empty search', () => {
+    expect(found('  ')).toEqual(boards.map(board => [board.categoryKey, []]));
+  });
+
+  it('finds a boss by name, whatever the case', () => {
+    expect(found('ZUL')).toEqual([['zulrah|0|1', []]]);
+  });
+
+  it('finds a boss by the initials players use', () => {
+    expect(found('tob').map(([key]) => key)).toEqual([
+      'theatre of blood|0|2',
+      'theatre of blood|0|3',
+    ]);
+    expect(found('cg')).toEqual([['the corrupted gauntlet|0|1', []]]);
+  });
+
+  it('narrows a boss to one team size', () => {
+    expect(found('tob trio').map(([key]) => key)).toEqual([
+      'theatre of blood|0|3',
+    ]);
+  });
+
+  it('finds the boards a member is on and says which entries are theirs', () => {
+    expect(found('bobb')).toEqual([
+      ['theatre of blood|0|2', ['tob-duo']],
+      ['theatre of blood|0|3', ['tob-trio']],
+      ['zulrah|0|1', ['Zulrah-bob-45']],
+    ]);
+  });
+
+  it('finds a member by the alt they ran on', () => {
+    expect(found('bob alt')).toEqual([['theatre of blood|0|2', ['tob-duo']]]);
+  });
+
+  it('never finds someone who has left, even by a recorded alt name', () => {
+    expect(found('gone alt')).toEqual([]);
+  });
+
+  it('does not search members on a single letter', () => {
+    // "z" is in Zulrah alone; nobody's name is searched for it.
+    expect(found('z')).toEqual([['zulrah|0|1', []]]);
   });
 });
