@@ -1,5 +1,6 @@
 import {
   LoaderFunctionArgs,
+  ShouldRevalidateFunction,
   Form,
   Link,
   Outlet,
@@ -9,6 +10,11 @@ import {
 import { Box, Container, Flex, Text } from '@radix-ui/themes';
 import { Button } from '~/components/button';
 import { requireStaff } from '~/services/auth.server';
+import { ADMIN_MAX_WIDTH, isTabChange } from '~/utils/event-admin-forms';
+
+// A screen's tabs change only the address, and every screen guards itself
+export const shouldRevalidate: ShouldRevalidateFunction = args =>
+  !isTabChange(args) && args.defaultShouldRevalidate;
 
 // Layout gate for every /admin screen: requireStaff redirects anonymous visitors
 // to /login and non-staff to /login?denied=1. Child routes re-check in their own
@@ -22,7 +28,7 @@ export default function AdminLayout() {
   const { user } = useLoaderData<typeof loader>();
 
   return (
-    <Container size="4" mt="3" pb="6" px="4">
+    <Container size="4" maxWidth={ADMIN_MAX_WIDTH} mt="3" pb="6" px="4">
       <Flex
         align="center"
         justify="between"

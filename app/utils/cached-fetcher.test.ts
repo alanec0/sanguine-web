@@ -1,3 +1,4 @@
+import { remember } from '@epic-web/remember';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCachedFetcher } from './cached-fetcher';
 
@@ -35,6 +36,20 @@ describe('createCachedFetcher', () => {
     vi.advanceTimersByTime(1001);
     expect(await read('a')).toBe('a-value');
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads a forgotten key afresh and leaves the others cached', async () => {
+    const fetcher = vi.fn(async (key: string) => `${key}-value`);
+    const read = createCachedFetcher('test-forget', fetcher, { ttlMs: 1000 });
+    read.clear();
+    await read('a');
+    await read('b');
+
+    read.forget('a');
+    await read('a');
+    await read('b');
+
+    expect(fetcher.mock.calls.map(call => call[0])).toEqual(['a', 'b', 'a']);
   });
 
   it('shares one in-flight request between concurrent callers', async () => {
@@ -122,6 +137,26 @@ describe('createCachedFetcher', () => {
     vi.advanceTimersByTime(501);
     expect(await read('a')).toBe('fresh');
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops failures whose retry interval has passed', async () => {
+    const read = createCachedFetcher(
+      'test-failure-growth',
+      (key: string) => Promise.reject(new Error(`no ${key}`)),
+      { ttlMs: 1000, retryAfterMs: 500 },
+    );
+    read.clear();
+    const failures = remember(
+      'cachedFetcher:test-failure-growth:failures',
+      () => new Map<string, unknown>(),
+    );
+
+    await expect(read('a')).rejects.toThrow('no a');
+    await expect(read('b')).rejects.toThrow('no b');
+    expect([...failures.keys()]).toEqual(['a', 'b']);
+    vi.advanceTimersByTime(501);
+    await expect(read('c')).rejects.toThrow('no c');
+    expect([...failures.keys()]).toEqual(['c']);
   });
 
   it('fails a hung read so it stops blocking every caller', async () => {

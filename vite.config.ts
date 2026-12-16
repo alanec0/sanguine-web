@@ -51,6 +51,10 @@ const mockAliases = mockMode
       ),
       mockAlias('~/services/auth.server', './app/mocks/auth.server.ts'),
       mockAlias(
+        '~/services/participant.server',
+        './app/mocks/participant.server.ts',
+      ),
+      mockAlias(
         '~/services/discord-admin-service.server',
         './app/mocks/discord-admin-service.server.ts',
       ),
@@ -71,6 +75,9 @@ export default defineConfig(({ mode }) => ({
       telemetry: mode !== 'development',
     }),
   ],
+
+  // A mock dev server beside a real one would rewrite the dependency cache under it
+  cacheDir: mockMode ? 'node_modules/.vite-mock' : undefined,
 
   resolve: {
     alias: mockAliases,

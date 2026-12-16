@@ -183,6 +183,10 @@ export const createCachedFetcher = <T>(
         }
         // Nothing to fall back on: remember the failure so an unreachable upstream (a hung
         // connection waiting out its timeout) costs one page view per interval, not every one.
+        // Keys can come from the address bar, so lapsed failures are dropped as new ones arrive.
+        [...failures.entries()]
+          .filter(([, failure]) => failure.retryAt <= failedAt)
+          .forEach(([failedKey]) => failures.delete(failedKey));
         failures.set(key, { error, retryAt: failedAt + retryAfterMs });
         throw error;
       })
@@ -222,6 +226,12 @@ export const createCachedFetcher = <T>(
   };
 
   return Object.assign(read, {
+    /** Drop one key, for when this process has just changed what it reads. */
+    forget: (key: string) => {
+      store.entries.delete(key);
+      store.inflight.delete(key);
+      failures.delete(key);
+    },
     /** Drop every cached value and in-flight request (tests). */
     clear: () => {
       store.entries.clear();

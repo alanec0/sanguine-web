@@ -13,12 +13,14 @@ import { renderToPipeableStream } from 'react-dom/server';
 import { logger } from '~/utils/logger.server';
 
 Sentry.init({
+  enabled: import.meta.env.PROD,
   dsn: 'https://7b77768a22c4791c07fe29ef65571a77@o4507144866627584.ingest.us.sentry.io/4507144866889728',
   tracesSampleRate: 1,
 });
 
+// Sentry is off outside a production build, where the terminal gets the error
 const reportToSentry = Sentry.createSentryHandleError({
-  logErrors: false,
+  logErrors: !import.meta.env.PROD,
 });
 
 // A URL with no matching route (scanner probes, hashed assets from a tab opened

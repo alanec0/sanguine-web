@@ -30,11 +30,8 @@ import {
   UNKNOWN_MEMBER_KEY,
 } from '~/utils/tile-race-stats';
 import { pageMeta } from '~/utils/seo';
-import {
-  formatUtcDate as formatDate,
-  formatUtcDateRange as formatDateRange,
-  plural,
-} from '~/utils/stats-format';
+import { formatDate, formatDateRange, plural } from '~/utils/stats-format';
+import { useLocalDayjs } from '~/utils/dayjs';
 
 export const meta: MetaFunction = ({ location }) =>
   pageMeta({
@@ -110,6 +107,7 @@ interface ITaskView {
 }
 
 export default function TileRaceStats() {
+  const day = useLocalDayjs();
   const { stats } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const [sort, setSort] = useState<SortConfig<SortKey>>({
@@ -258,7 +256,7 @@ export default function TileRaceStats() {
           {event.name}
         </Link>{' '}
         {running ? 'runs' : 'ran'}{' '}
-        {formatDateRange(event.startDate, event.endDate)}.{' '}
+        {formatDateRange(day, event.startDate, event.endDate)}.{' '}
         <span className="text-gray-100">{drops.length}</span> approved{' '}
         {plural(drops.length, 'drop')} across{' '}
         <span className="text-gray-100">{tasksWithDrops.length}</span>{' '}
@@ -405,7 +403,7 @@ export default function TileRaceStats() {
                                 size="2"
                                 className="whitespace-nowrap text-gray-500"
                               >
-                                {formatDate(member.latestAt)}
+                                {formatDate(day, member.latestAt)}
                               </Text>
                             </Table.Cell>
                           </Table.Row>
@@ -486,7 +484,7 @@ export default function TileRaceStats() {
                                               drop => drop.approvedAt,
                                             ),
                                           )
-                                            .map(formatDate)
+                                            .map(at => formatDate(day, at))
                                             .join(', ')}
                                         </Text>
                                       </Flex>
@@ -698,7 +696,7 @@ export default function TileRaceStats() {
                           size="2"
                           className="whitespace-nowrap text-gray-500"
                         >
-                          {formatDate(drop.approvedAt)}
+                          {formatDate(day, drop.approvedAt)}
                         </Text>
                       </Table.Cell>
                       <Table.Cell>

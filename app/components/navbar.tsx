@@ -7,6 +7,7 @@ type SubLink = { to: string; label: string };
 const eventsLinks: SubLink[] = [
   { to: '/events', label: 'Events' },
   { to: '/bingo', label: 'Bingo' },
+  { to: '/bingos', label: 'All Bingos' },
   { to: '/tile-race', label: 'Tile Race' },
   // Bounties are fired off ad hoc by the event team, so they live with the other events
   // rather than beside the always-on slayer grind.

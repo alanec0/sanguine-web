@@ -3,13 +3,33 @@ import {
   bingoLeaderLine,
   bingoLineLabel,
   bingoTierByTile,
+  bingoTileQueueFull,
   bingoTileState,
   latestBingoDrops,
+  newBingoDrops,
+  publicBingoEvent,
+  screenshotProblem,
+  viewerDrops,
+  viewerTeam,
   bingoStars,
   bingoTierFills,
   startsInLabel,
   withAlpha,
 } from './bingo-view';
+
+describe('bingoTileQueueFull', () => {
+  it('is full once waiting drops cover what the tile has left', () => {
+    const tile = (progress: number, pendingSubmissions: number) => ({
+      progress,
+      pendingSubmissions,
+    });
+
+    expect(bingoTileQueueFull(tile(0, 1), 1)).toBe(true);
+    expect(bingoTileQueueFull(tile(3, 2), 5)).toBe(true);
+    expect(bingoTileQueueFull(tile(3, 1), 5)).toBe(false);
+    expect(bingoTileQueueFull(tile(0, 0), 1)).toBe(false);
+  });
+});
 
 describe('bingoTileState', () => {
   const tile = (
@@ -149,6 +169,54 @@ describe('latestBingoDrops', () => {
   });
 });
 
+describe('newBingoDrops', () => {
+  const drop = (approvedAt: string, item: string | null, tileIndex = 0) => ({
+    approvedAt,
+    item,
+    tileIndex,
+  });
+  const before = [
+    { teamId: 'a', drops: [drop('2026-08-12T10:00:00Z', 'Abyssal whip')] },
+    { teamId: 'b', drops: [] },
+  ];
+
+  it('is the drops the earlier read did not have, newest first', () => {
+    const after = [
+      {
+        teamId: 'a',
+        drops: [
+          drop('2026-08-12T10:00:00Z', 'Abyssal whip'),
+          drop('2026-08-12T11:00:00Z', 'Abyssal whip'),
+        ],
+      },
+      { teamId: 'b', drops: [drop('2026-08-12T12:00:00Z', null)] },
+    ];
+
+    expect(
+      newBingoDrops(before, after).map(entry => [
+        entry.team.teamId,
+        entry.drop.approvedAt,
+      ]),
+    ).toEqual([
+      ['b', '2026-08-12T12:00:00Z'],
+      ['a', '2026-08-12T11:00:00Z'],
+    ]);
+  });
+
+  it('is empty when nothing came in', () => {
+    expect(newBingoDrops(before, before)).toEqual([]);
+  });
+
+  it('does not take a drop whose tile moved on the board for a new one', () => {
+    const after = [
+      { teamId: 'a', drops: [drop('2026-08-12T10:00:00Z', 'Abyssal whip', 7)] },
+      { teamId: 'b', drops: [] },
+    ];
+
+    expect(newBingoDrops(before, after)).toEqual([]);
+  });
+});
+
 describe('bingoLeaderLine', () => {
   const team = (name: string, rank: number, points: number) => ({
     name,
@@ -224,5 +292,107 @@ describe('startsInLabel', () => {
   it('is null once the start has arrived', () => {
     expect(startsInLabel(0)).toBeNull();
     expect(startsInLabel(-5 * MINUTE)).toBeNull();
+  });
+});
+
+describe('publicBingoEvent', () => {
+  it('keeps what a page shows and drops where the bingo runs and who approves', () => {
+    const adminEvent = {
+      id: 'e1',
+      slug: 'clan-clash',
+      name: 'Clan Clash',
+      status: 'ACTIVE' as const,
+      startDate: '2026-12-01T00:00:00.000Z',
+      endDate: '2026-12-15T00:00:00.000Z',
+      fixedEnd: true,
+      plannedStart: null,
+      guildId: '100000000000000002',
+      approverRoleId: '310000000000000001',
+      rosterFromRoles: true,
+    };
+
+    expect(publicBingoEvent(adminEvent)).toEqual({
+      id: 'e1',
+      slug: 'clan-clash',
+      name: 'Clan Clash',
+      status: 'ACTIVE',
+      startDate: '2026-12-01T00:00:00.000Z',
+      endDate: '2026-12-15T00:00:00.000Z',
+      fixedEnd: true,
+      plannedStart: null,
+    });
+  });
+});
+
+describe('viewerDrops', () => {
+  const sent = (
+    submittedByDiscordId: string,
+    submittedAt: string,
+    status: 'WAITING' | 'APPROVED' | 'REJECTED',
+    reason: string | null = null,
+  ) => ({
+    tileIndex: 3,
+    submittedByDiscordId,
+    item: 'Abyssal whip',
+    note: null,
+    submittedAt,
+    status,
+    resolvedAt: null,
+    reason,
+  });
+
+  it("keeps the visitor's own drops, newest first, and nobody's id", () => {
+    const drops = viewerDrops(
+      [
+        sent('1', '2026-08-12T10:00:00Z', 'APPROVED'),
+        sent('2', '2026-08-12T11:00:00Z', 'WAITING'),
+        sent('1', '2026-08-12T12:00:00Z', 'REJECTED', 'No passcode'),
+      ],
+      '1',
+    );
+
+    expect(drops.map(drop => [drop.status, drop.reason])).toEqual([
+      ['REJECTED', 'No passcode'],
+      ['APPROVED', null],
+    ]);
+    expect(JSON.stringify(drops)).not.toContain('submittedByDiscordId');
+  });
+});
+
+describe('viewerTeam', () => {
+  const standings = [
+    { name: 'Sanguine', memberDiscordIds: ['1', '2'] },
+    { name: 'Oblivion', memberDiscordIds: ['3'] },
+  ];
+
+  it('finds the team whose roster holds the visitor', () => {
+    expect(viewerTeam(standings, '3')?.name).toBe('Oblivion');
+  });
+
+  it('is null for a visitor on no roster', () => {
+    expect(viewerTeam(standings, '9')).toBeNull();
+    expect(viewerTeam([], '1')).toBeNull();
+  });
+});
+
+describe('screenshotProblem', () => {
+  it('accepts the image types the events API takes, up to 10 MB', () => {
+    expect(screenshotProblem({ size: 1, type: 'image/png' })).toBeNull();
+    expect(
+      screenshotProblem({ size: 10 * 1024 * 1024, type: 'image/jpeg' }),
+    ).toBeNull();
+  });
+
+  it('names what is wrong with anything else', () => {
+    expect(screenshotProblem({ size: 0, type: '' })).toMatch(/Attach/);
+    expect(screenshotProblem({ size: 5, type: 'image/svg+xml' })).toMatch(
+      /PNG, JPEG, WebP or GIF/,
+    );
+    expect(screenshotProblem({ size: 5, type: 'application/pdf' })).toMatch(
+      /PNG, JPEG, WebP or GIF/,
+    );
+    expect(
+      screenshotProblem({ size: 10 * 1024 * 1024 + 1, type: 'image/png' }),
+    ).toMatch(/10 MB/);
   });
 });

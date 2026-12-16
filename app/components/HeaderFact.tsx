@@ -12,10 +12,18 @@ export function HeaderFact({
   children: ReactNode;
 }) {
   return (
-    <span className="whitespace-nowrap">
-      <span className="text-gray-500">{label}</span>{' '}
-      <span className="text-gray-100">{children}</span>
-      {hint && <span className="text-gray-500"> {hint}</span>}
+    <span>
+      <span className="whitespace-nowrap">
+        <span className="text-gray-500">{label}</span>{' '}
+        <span className="text-gray-100">{children}</span>
+      </span>
+      {/* May drop to its own line: figure plus hint is wider than a phone */}
+      {hint && (
+        <>
+          {' '}
+          <span className="whitespace-nowrap text-gray-500">{hint}</span>
+        </>
+      )}
     </span>
   );
 }

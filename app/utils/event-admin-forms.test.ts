@@ -4,7 +4,11 @@ import {
   mentionedMemberIds,
   nameMemberMentions,
   CLEARED_DATE,
+  isTabChange,
   parseEndDate,
+  parseBingoPage,
+  parseCompetitionId,
+  parseOnOff,
   parsePlannedStart,
   revalidateAfterFailedActions,
   toLocalDateTimeInput,
@@ -106,6 +110,98 @@ describe('end date and time', () => {
   });
 });
 
+describe('parseCompetitionId', () => {
+  it('takes an id or the competition pasted as its address', () => {
+    expect(parseCompetitionId(' 168864 ')).toBe(168864);
+    expect(
+      parseCompetitionId('https://wiseoldman.net/competitions/168864'),
+    ).toBe(168864);
+    expect(
+      parseCompetitionId('https://wiseoldman.net/competitions/168864/overview'),
+    ).toBe(168864);
+  });
+
+  it('is null for anything else', () => {
+    expect(parseCompetitionId('')).toBeNull();
+    expect(parseCompetitionId('december bingo')).toBeNull();
+    expect(parseCompetitionId('https://example.org/competitions/1')).toBeNull();
+  });
+});
+
+describe('parseBingoPage', () => {
+  const form = (over: Partial<Parameters<typeof parseBingoPage>[0]> = {}) => ({
+    rules: '',
+    linkLabels: [],
+    linkUrls: [],
+    competition: '',
+    ...over,
+  });
+
+  it('reads the rules, the filled link rows and the competition', () => {
+    expect(
+      parseBingoPage(
+        form({
+          rules: ' No alts.\nDrops count from the start. ',
+          linkLabels: ['Rules doc', '', ' Oblivion '],
+          linkUrls: ['https://example.org/rules', '', 'https://discord.gg/abc'],
+          competition: '4242',
+        }),
+      ),
+    ).toEqual({
+      page: {
+        rules: 'No alts.\nDrops count from the start.',
+        links: [
+          { label: 'Rules doc', url: 'https://example.org/rules' },
+          { label: 'Oblivion', url: 'https://discord.gg/abc' },
+        ],
+        womCompetitionId: 4242,
+      },
+    });
+  });
+
+  it('clears everything when the form comes back empty', () => {
+    expect(parseBingoPage(form())).toEqual({
+      page: { rules: null, links: [], womCompetitionId: null },
+    });
+  });
+
+  it('says what is wrong with a link, the rules or the competition', () => {
+    const errorsOf = (over: Parameters<typeof form>[0]) => {
+      const parsed = parseBingoPage(form(over));
+      return 'errors' in parsed ? parsed.errors : [];
+    };
+
+    expect(errorsOf({ linkLabels: ['Rules'], linkUrls: [''] })).toEqual([
+      'Give every link a name and an address.',
+    ]);
+    expect(
+      errorsOf({ linkLabels: ['Rules'], linkUrls: ['http://example.org'] }),
+    ).toEqual(['A link has to be an https:// address.']);
+    expect(
+      errorsOf({ linkLabels: ['Rules'], linkUrls: ['javascript:alert(1)'] }),
+    ).toEqual(['A link has to be an https:// address.']);
+    expect(errorsOf({ rules: 'x'.repeat(4001) })).toEqual([
+      'Keep the rules under 4000 characters.',
+    ]);
+    expect(errorsOf({ competition: 'december bingo' })).toEqual([
+      'Give the competition as its id, or paste its Wise Old Man link.',
+    ]);
+  });
+});
+
+describe('parseOnOff', () => {
+  it('reads a box that was ticked or unticked', () => {
+    expect(parseOnOff(['shown-off', 'on'])).toBe(true);
+    expect(parseOnOff(['shown-on'])).toBe(false);
+  });
+
+  it('says nothing of a box left as it was shown, or a form without the field', () => {
+    expect(parseOnOff(['shown-on', 'on'])).toBeUndefined();
+    expect(parseOnOff(['shown-off'])).toBeUndefined();
+    expect(parseOnOff([])).toBeUndefined();
+  });
+});
+
 describe('parsePlannedStart', () => {
   const now = Date.parse('2026-12-03T12:00:00.000Z');
 
@@ -156,5 +252,53 @@ describe('revalidateAfterFailedActions', () => {
     expect(revalidateAfterFailedActions(args(200, true))).toBe(true);
     expect(revalidateAfterFailedActions(args(undefined, false))).toBe(false);
     expect(revalidateAfterFailedActions(args(undefined, true))).toBe(true);
+  });
+});
+
+describe('isTabChange', () => {
+  const args = (
+    from: string,
+    to: string,
+    formMethod?: 'POST',
+  ): Parameters<typeof isTabChange>[0] => ({
+    currentUrl: new URL(from, 'http://localhost'),
+    currentParams: {},
+    nextUrl: new URL(to, 'http://localhost'),
+    nextParams: {},
+    formMethod,
+    defaultShouldRevalidate: true,
+  });
+
+  it('is a move between tabs of one page', () => {
+    expect(
+      isTabChange(args('/admin/bingo/a', '/admin/bingo/a?tab=board')),
+    ).toBe(true);
+    expect(
+      isTabChange(
+        args(
+          '/admin/bingo?guild=1&tab=teams',
+          '/admin/bingo?guild=1&tab=board',
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('is not a reload, another page, another server or a form post', () => {
+    expect(
+      isTabChange(args('/admin/bingo/a?tab=board', '/admin/bingo/a?tab=board')),
+    ).toBe(false);
+    expect(
+      isTabChange(args('/admin/bingo/a?tab=board', '/admin/bingo/b?tab=teams')),
+    ).toBe(false);
+    expect(
+      isTabChange(
+        args('/admin/bingo?guild=1', '/admin/bingo?guild=2&tab=board'),
+      ),
+    ).toBe(false);
+    expect(
+      isTabChange(
+        args('/admin/bingo/a?tab=board', '/admin/bingo/a?tab=teams', 'POST'),
+      ),
+    ).toBe(false);
   });
 });

@@ -5,8 +5,15 @@ import { SectionHeading } from '~/components/SectionHeading';
 import { requireStaff } from '~/services/auth.server';
 import {
   getAdminBingo,
+  getAdminBingos,
   getAdminRace,
 } from '~/services/events-admin-service.server';
+import {
+  getBotGuilds,
+  HOME_GUILD_ID,
+  IBotGuild,
+} from '~/services/discord-admin-service.server';
+import { adminBingoPath } from '~/utils/bingo-ref';
 
 // Landing for /admin: one row per event surface with its live state. The race and
 // the bingo are field-picked so team rosters (Discord ids) never reach the browser.
@@ -15,11 +22,34 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const isModerator = user.isModerator;
   const denied = new URL(request.url).searchParams.get('denied');
   try {
-    const [race, bingo] = await Promise.all([getAdminRace(), getAdminBingo()]);
+    const [race, bingo, bingos, guilds] = await Promise.all([
+      getAdminRace(),
+      getAdminBingo(),
+      getAdminBingos(),
+      getBotGuilds().catch(() => [] as IBotGuild[]),
+    ]);
+    // Bingos open in other servers the bot is in: clan-versus-clan events
+    const elsewhere = bingos.filter(
+      event =>
+        event.guildId !== HOME_GUILD_ID &&
+        (event.status === 'DRAFT' || event.status === 'ACTIVE'),
+    );
     return {
       isModerator,
       denied,
       apiUp: true,
+      otherBingos: elsewhere.map(event => ({
+        slug: event.slug,
+        name: event.name,
+        status: event.status,
+        server: guilds.find(guild => guild.id === event.guildId)?.name ?? null,
+      })),
+      // Servers the bot is in with no bingo yet, where one could be hosted
+      freeServers: guilds.filter(
+        guild =>
+          guild.id !== HOME_GUILD_ID &&
+          !elsewhere.some(event => event.guildId === guild.id),
+      ),
       race: race
         ? {
             name: race.event.name,
@@ -45,6 +75,8 @@ export async function loader({ request }: LoaderFunctionArgs) {
       isModerator,
       denied,
       apiUp: false,
+      otherBingos: [],
+      freeServers: [],
       race: null,
       bingo: null,
     };
@@ -52,7 +84,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
 }
 
 export default function AdminIndex() {
-  const { race, bingo, apiUp, isModerator, denied } =
+  const { race, bingo, otherBingos, freeServers, apiUp, isModerator, denied } =
     useLoaderData<typeof loader>();
 
   return (
@@ -140,6 +172,51 @@ export default function AdminIndex() {
             manage teams, start the bingo, and correct a team’s drops.
           </Text>
         </Link>
+        {otherBingos.map(other => (
+          <Link
+            key={other.slug}
+            to={adminBingoPath(other.slug)}
+            className="group block border-b border-gray-800 py-3 hover:bg-sanguine-red/[0.04]"
+          >
+            <Flex align="baseline" justify="between" gap="3" wrap="wrap">
+              <Text
+                size="5"
+                className="text-sanguine-bright group-hover:text-white"
+              >
+                {other.name}
+              </Text>
+              <Text size="4" className="text-gray-400">
+                {other.status === 'DRAFT' ? 'draft' : 'active'}
+                {other.server && (
+                  <>
+                    , in <span className="text-gray-100">{other.server}</span>
+                  </>
+                )}
+              </Text>
+            </Flex>
+            <Text as="p" size="4" className="mt-1 text-gray-500">
+              A bingo between clans, run in its own Discord server.
+            </Text>
+          </Link>
+        ))}
+        {freeServers.length > 0 && (
+          <Text as="p" size="4" className="border-b border-gray-800 py-3">
+            <span className="text-gray-500">
+              Host a bingo between clans in{' '}
+            </span>
+            {freeServers.map((server, i) => (
+              <span key={server.id}>
+                {i > 0 && <span className="text-gray-500">, </span>}
+                <Link
+                  to={`${adminBingoPath()}?guild=${server.id}`}
+                  className="text-sanguine-bright hover:text-white"
+                >
+                  {server.name}
+                </Link>
+              </span>
+            ))}
+          </Text>
+        )}
         {isModerator ? (
           <Link
             to="/admin/insights"

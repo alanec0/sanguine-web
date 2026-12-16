@@ -3,9 +3,107 @@
 
 import type {
   BingoLineKind,
+  IBingoEvent,
   IBingoLine,
   IBingoTeamLine,
 } from '~/services/bingo-service.server';
+import type { IBingoSubmission } from '~/services/events-admin-service.server';
+
+/**
+ * A bingo's event as a page may show it. Loaders read the admin payload, whose
+ * event also says which Discord server it runs in and who approves: field-picked
+ * so none of that reaches a browser.
+ */
+export const publicBingoEvent = ({
+  id,
+  slug,
+  name,
+  status,
+  startDate,
+  endDate,
+  fixedEnd,
+  plannedStart,
+  autoStart,
+  autoEnd,
+  timeUp,
+  rules,
+  links,
+  womCompetitionId,
+}: IBingoEvent): IBingoEvent => ({
+  id,
+  slug,
+  name,
+  status,
+  startDate,
+  endDate,
+  fixedEnd,
+  plannedStart,
+  autoStart,
+  autoEnd,
+  timeUp,
+  rules,
+  links,
+  womCompetitionId,
+});
+
+/** A bingo that has not ended: a draft, or one that is running. */
+export const isOpenBingo = ({ status }: { status: string }): boolean =>
+  status === 'DRAFT' || status === 'ACTIVE';
+
+/** The team a signed-in visitor plays for, or null: they are on no roster here. */
+export const viewerTeam = <T extends { memberDiscordIds: string[] }>(
+  standings: T[],
+  discordId: string,
+): T | null =>
+  standings.find(standing => standing.memberDiscordIds.includes(discordId)) ??
+  null;
+
+/** One of the visitor's own drops, as their list shows it: nobody's id in it */
+export type IViewerDrop = Pick<
+  IBingoSubmission,
+  'tileIndex' | 'item' | 'submittedAt' | 'status' | 'reason'
+>;
+
+/** The drops one player sent in, out of everything their team did; newest first. */
+export const viewerDrops = (
+  submissions: IBingoSubmission[],
+  discordId: string,
+): IViewerDrop[] =>
+  submissions
+    .filter(submission => submission.submittedByDiscordId === discordId)
+    .map(({ tileIndex, item, submittedAt, status, reason }) => ({
+      tileIndex,
+      item,
+      submittedAt,
+      status,
+      reason,
+    }))
+    .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+
+/** Screenshot types the events API takes, and the most it takes of one. */
+export const SCREENSHOT_TYPES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+];
+export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
+
+/** What is wrong with a screenshot picked for a drop, or null when it will do. */
+export const screenshotProblem = (file: {
+  size: number;
+  type: string;
+}): string | null => {
+  if (file.size === 0) {
+    return 'Attach a screenshot.';
+  }
+  if (!SCREENSHOT_TYPES.includes(file.type)) {
+    return 'The screenshot must be a PNG, JPEG, WebP or GIF.';
+  }
+  return file.size > MAX_SCREENSHOT_BYTES
+    ? 'Screenshots can be 10 MB at most.'
+    : null;
+};
 
 /** How far along a team is on one tile, as the board colours it. */
 export type BingoTileState = 'untouched' | 'pending' | 'progress' | 'complete';
@@ -23,6 +121,17 @@ export const bingoTileState = (tile: {
   }
   return tile.pendingSubmissions > 0 ? 'pending' : 'untouched';
 };
+
+/**
+ * A tile whose waiting drops would finish it if approved. The events service
+ * takes no more on it until staff approve or reject one.
+ */
+export const bingoTileQueueFull = (
+  tile: { progress: number; pendingSubmissions: number },
+  quantity: number,
+): boolean =>
+  tile.pendingSubmissions > 0 &&
+  tile.progress + tile.pendingSubmissions >= quantity;
 
 export const bingoLineLabel = (line: {
   kind: BingoLineKind;
@@ -102,6 +211,33 @@ export const latestBingoDrops = <
     .flatMap(team => team.drops.map(drop => ({ team, drop })))
     .sort((a, b) => b.drop.approvedAt.localeCompare(a.drop.approvedAt))
     .slice(0, limit);
+
+/**
+ * The drops in `after` that `before` did not have, newest first: what a refresh
+ * of the page brought in. A drop is told apart by its team, when it was approved
+ * and what it was, never by its tile's place, which a board edit can move.
+ */
+export const newBingoDrops = <
+  TTeam extends {
+    teamId: string;
+    drops: { approvedAt: string; item: string | null }[];
+  },
+>(
+  before: TTeam[],
+  after: TTeam[],
+): { team: TTeam; drop: TTeam['drops'][number] }[] => {
+  const dropKey = ({
+    team,
+    drop,
+  }: {
+    team: TTeam;
+    drop: TTeam['drops'][number];
+  }) => [team.teamId, drop.approvedAt, drop.item].join('|');
+  const known = new Set(latestBingoDrops(before, Infinity).map(dropKey));
+  return latestBingoDrops(after, Infinity).filter(
+    entry => !known.has(dropKey(entry)),
+  );
+};
 
 /**
  * Who is in front, for the page header: "Reapers leads with 42 pts", or the

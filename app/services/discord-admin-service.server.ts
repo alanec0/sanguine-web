@@ -14,7 +14,9 @@ const DISCORD_TIMEOUT_MS = 8_000;
 const GUILD_STRUCTURE_TTL_MS = 5 * 60 * 1000;
 
 const botToken = process.env.DISCORD_BOT_TOKEN ?? '';
-const guildId = process.env.DISCORD_SERVER_ID ?? '';
+/** Sanguine's own server. Staff checks and member names only ever read this one. */
+export const HOME_GUILD_ID = process.env.DISCORD_SERVER_ID ?? '';
+const guildId = HOME_GUILD_ID;
 
 const GUILD_TEXT_CHANNEL = 0;
 const ROLE_OVERWRITE = 0;
@@ -40,6 +42,12 @@ export interface IGuildTextChannel {
 }
 
 export interface IGuildRole {
+  id: string;
+  name: string;
+}
+
+/** A server the bot is in: Sanguine's own, or one hosting a multi-clan event. */
+export interface IBotGuild {
   id: string;
   name: string;
 }
@@ -89,14 +97,12 @@ const discordFetchJson = async <T>(path: string, what: string): Promise<T> => {
 
 // Both the role picker and the channel permission check read the guild's roles; one
 // cached read serves both so a cold admin page costs Discord one roles call, not two.
-const rawGuildRolesFetcher = createCachedFetcher(
+const getRawGuildRoles = createCachedFetcher(
   'discordGuildRawRoles',
-  () => discordFetchJson<IRawGuildRole[]>(`/guilds/${guildId}/roles`, 'roles'),
+  (guild: string) =>
+    discordFetchJson<IRawGuildRole[]>(`/guilds/${guild}/roles`, 'roles'),
   { ttlMs: GUILD_STRUCTURE_TTL_MS },
 );
-
-const getRawGuildRoles = (): Promise<IRawGuildRole[]> =>
-  rawGuildRolesFetcher(guildId);
 
 /** The guild member for a Discord user id, or null when they're not in the server. */
 export const getGuildMember = async (
@@ -165,6 +171,7 @@ const applyOverwrite = (
  * overwrites entirely.
  */
 const botCanPostIn = (
+  guild: string,
   channel: IRawGuildChannel,
   basePermissions: bigint,
   botUserId: string,
@@ -177,7 +184,7 @@ const botCanPostIn = (
   const roleOverwrites = overwrites.filter(
     overwrite =>
       overwrite.type === ROLE_OVERWRITE &&
-      overwrite.id !== guildId &&
+      overwrite.id !== guild &&
       botRoleIds.has(overwrite.id),
   );
   const roleAllow = roleOverwrites.reduce(
@@ -191,8 +198,7 @@ const botCanPostIn = (
   const withEveryone = applyOverwrite(
     basePermissions,
     overwrites.find(
-      overwrite =>
-        overwrite.type === ROLE_OVERWRITE && overwrite.id === guildId,
+      overwrite => overwrite.type === ROLE_OVERWRITE && overwrite.id === guild,
     ),
   );
   const withRoles = (withEveryone & ~roleDeny) | roleAllow;
@@ -214,10 +220,10 @@ const botCanPostIn = (
  * first, matching Discord's sidebar). @everyone and managed roles (bot and
  * integration roles) are excluded — neither makes sense as a team tag.
  */
-const fetchGuildRoles = async (): Promise<IGuildRole[]> => {
-  const roles = await getRawGuildRoles();
+const fetchGuildRoles = async (guild: string): Promise<IGuildRole[]> => {
+  const roles = await getRawGuildRoles(guild);
   return roles
-    .filter(role => role.id !== guildId && !role.managed)
+    .filter(role => role.id !== guild && !role.managed)
     .sort((a, b) => b.position - a.position)
     .map(({ id, name }) => ({ id, name }));
 };
@@ -227,17 +233,19 @@ const fetchGuildRoles = async (): Promise<IGuildRole[]> => {
  * Send Messages, Embed Links), in sidebar order — so the race create form
  * never offers a channel that would 500 at roll time.
  */
-const fetchGuildTextChannels = async (): Promise<IGuildTextChannel[]> => {
+const fetchGuildTextChannels = async (
+  guild: string,
+): Promise<IGuildTextChannel[]> => {
   const [channels, roles, botUser] = await Promise.all([
     discordFetchJson<IRawGuildChannel[]>(
-      `/guilds/${guildId}/channels`,
+      `/guilds/${guild}/channels`,
       'channels',
     ),
-    getRawGuildRoles(),
+    getRawGuildRoles(guild),
     discordFetchJson<{ id: string }>('/users/@me', 'bot user'),
   ]);
   const botMember = await discordFetchJson<{ roles: string[] }>(
-    `/guilds/${guildId}/members/${botUser.id}`,
+    `/guilds/${guild}/members/${botUser.id}`,
     'bot guild member',
   );
 
@@ -248,13 +256,13 @@ const fetchGuildTextChannels = async (): Promise<IGuildTextChannel[]> => {
   // Base permissions = @everyone (role id === guild id) OR'd with every role the bot holds
   const basePermissions = botMember.roles.reduce(
     (permissions, roleId) => permissions | (rolePermissions.get(roleId) ?? 0n),
-    rolePermissions.get(guildId) ?? 0n,
+    rolePermissions.get(guild) ?? 0n,
   );
 
   return channels
     .filter(channel => channel.type === GUILD_TEXT_CHANNEL)
     .filter(channel =>
-      botCanPostIn(channel, basePermissions, botUser.id, botRoleIds),
+      botCanPostIn(guild, channel, basePermissions, botUser.id, botRoleIds),
     )
     .sort((a, b) => a.position - b.position)
     .map(({ id, name }) => ({ id, name }));
@@ -266,9 +274,9 @@ const guildRolesFetcher = createCachedFetcher(
   { ttlMs: GUILD_STRUCTURE_TTL_MS },
 );
 
-/** Cached for a few minutes; see `fetchGuildRoles`. */
-export const getGuildRoles = (): Promise<IGuildRole[]> =>
-  guildRolesFetcher(guildId);
+/** A server's roles (Sanguine's by default), cached for a few minutes; see `fetchGuildRoles`. */
+export const getGuildRoles = (guild = HOME_GUILD_ID): Promise<IGuildRole[]> =>
+  guildRolesFetcher(guild);
 
 const guildTextChannelsFetcher = createCachedFetcher(
   'discordGuildTextChannels',
@@ -276,6 +284,30 @@ const guildTextChannelsFetcher = createCachedFetcher(
   { ttlMs: GUILD_STRUCTURE_TTL_MS },
 );
 
-/** Cached for a few minutes; see `fetchGuildTextChannels`. */
-export const getGuildTextChannels = (): Promise<IGuildTextChannel[]> =>
-  guildTextChannelsFetcher(guildId);
+/** A server's channels (Sanguine's by default), cached for a few minutes; see `fetchGuildTextChannels`. */
+export const getGuildTextChannels = (
+  guild = HOME_GUILD_ID,
+): Promise<IGuildTextChannel[]> => guildTextChannelsFetcher(guild);
+
+/** Read a server's roles and channels afresh next time: they were just changed. */
+export const forgetGuildStructure = (guild: string): void =>
+  [getRawGuildRoles, guildRolesFetcher, guildTextChannelsFetcher].forEach(
+    fetcher => fetcher.forget(guild),
+  );
+
+const botGuildsFetcher = createCachedFetcher(
+  'discordBotGuilds',
+  async (): Promise<IBotGuild[]> =>
+    (await discordFetchJson<IBotGuild[]>('/users/@me/guilds', 'bot guilds'))
+      .map(({ id, name }) => ({ id, name }))
+      // Sanguine's own first, then by name
+      .sort(
+        (a, b) =>
+          Number(b.id === HOME_GUILD_ID) - Number(a.id === HOME_GUILD_ID) ||
+          a.name.localeCompare(b.name),
+      ),
+  { ttlMs: GUILD_STRUCTURE_TTL_MS },
+);
+
+/** Every server the bot is in, Sanguine's own first: where a bingo can be hosted. */
+export const getBotGuilds = (): Promise<IBotGuild[]> => botGuildsFetcher('all');

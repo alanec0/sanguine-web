@@ -9,7 +9,8 @@ dayjs.extend(customParseFormat);
 
 export default dayjs;
 
-type DayjsFactory = (date?: dayjs.ConfigType) => dayjs.Dayjs;
+/** Reads a date on some clock: `useLocalDayjs()` gives the viewer's own. */
+export type DayjsFactory = (date?: dayjs.ConfigType) => dayjs.Dayjs;
 
 const subscribe = () => () => {};
 

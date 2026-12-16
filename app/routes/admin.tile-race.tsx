@@ -42,6 +42,7 @@ import {
 } from '~/services/discord-admin-service.server';
 import { eventsApiFailure, getRoster } from '~/services/event-admin.server';
 import {
+  EVENT_DATE_FORMAT,
   parseMemberIds,
   parseEndDate,
   parseRoleId,
@@ -569,10 +570,7 @@ function RaceDashboard({
             <>
               Ends{' '}
               <span className="text-gray-100">
-                <LocalDate
-                  date={event.endDate}
-                  format="ddd MMM D, YYYY [at] h:mm A"
-                />
+                <LocalDate date={event.endDate} format={EVENT_DATE_FORMAT} />
               </span>
               .
             </>
@@ -585,15 +583,17 @@ function RaceDashboard({
             </>
           )}
         </Text>
-        <EventSettingsForm
-          endDate={hasRealEnd ? event.endDate : undefined}
-          channels={channels}
-          approvalsChannelId={race.channels.approvalsChannelId}
-          announcementsChannelId={race.channels.announcementsChannelId}
-          errors={
-            actionData?.intent === 'updatesettings' ? actionData.errors : null
-          }
-        />
+        <Box mt="5">
+          <EventSettingsForm
+            endDate={hasRealEnd ? event.endDate : undefined}
+            channels={channels}
+            approvalsChannelId={race.channels.approvalsChannelId}
+            announcementsChannelId={race.channels.announcementsChannelId}
+            errors={
+              actionData?.intent === 'updatesettings' ? actionData.errors : null
+            }
+          />
+        </Box>
         {event.status === 'DRAFT' && (
           <Form method="post" className="mt-3">
             <input type="hidden" name="intent" value="start" />

@@ -12,6 +12,13 @@ import { canonicalItemNames, type ItemNameIndex } from '~/utils/item-match';
  */
 
 /** One approved drop, flattened out of its team's standing. */
+/**
+ * Stand-in keys for players a page must not identify: a guest's Discord id never
+ * reaches a browser, but rows still need something to be told apart by.
+ */
+export const guestKeys = (guestIds: Iterable<string>): Map<string, string> =>
+  new Map([...guestIds].sort().map((id, i) => [id, `guest-${i + 1}`]));
+
 export interface IBingoStatsDrop {
   teamId: string;
   tileIndex: number;
@@ -251,6 +258,47 @@ export const canonicalizeDropItems = <T extends IBingoStatsDrop>(
       (drop.item && namesByTile.get(drop.tileIndex)?.get(drop.item.trim())) ||
       null,
   }));
+};
+
+export interface IScoreRow {
+  /** Milliseconds since the epoch: a chart's time axis wants a number */
+  at: number;
+  scores: Record<string, number>;
+}
+
+/**
+ * Every team's score at each moment any team's changed, between `from` and `to`:
+ * the rows a chart of the race is drawn from. A team holds its score until its
+ * next change, and has none before its first.
+ */
+export const scoreSeries = (
+  teams: { teamId: string; timeline: { at: string; points: number }[] }[],
+  from: string,
+  to: string,
+): IScoreRow[] => {
+  const changes = teams.map(team => ({
+    teamId: team.teamId,
+    points: team.timeline.map(point => ({
+      at: Date.parse(point.at),
+      points: point.points,
+    })),
+  }));
+  const moments = [
+    Date.parse(from),
+    Date.parse(to),
+    ...changes.flatMap(team => team.points.map(point => point.at)),
+  ];
+  return [...new Set(moments)]
+    .sort((a, b) => a - b)
+    .map(at => ({
+      at,
+      scores: Object.fromEntries(
+        changes.map(team => [
+          team.teamId,
+          team.points.filter(point => point.at <= at).at(-1)?.points ?? 0,
+        ]),
+      ),
+    }));
 };
 
 export interface IItemTally {

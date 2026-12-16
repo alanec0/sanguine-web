@@ -14,6 +14,8 @@ import {
   CLEARED_DATE,
   localDateTimeInputToIso,
   ROLE_NONE,
+  SHOWN_OFF,
+  SHOWN_ON,
   toLocalDateTimeInput,
 } from '~/utils/event-admin-forms';
 import { useHydrated } from '~/utils/dayjs';
@@ -50,19 +52,42 @@ export function ActionErrors({ errors }: { errors: string[] }) {
   );
 }
 
+/** The line a form's action leaves behind when it went through. */
+export function SavedNote({
+  show,
+  children = 'Saved.',
+}: {
+  show: boolean;
+  children?: string;
+}) {
+  return show ? (
+    <Text as="p" size="3" role="status" className="mt-2 text-green-400">
+      {children}
+    </Text>
+  ) : null;
+}
+
+/** A channel is required unless `noneLabel` names the choice of none. */
 export function ChannelSelect({
   name,
   channels,
   defaultValue,
+  noneLabel,
 }: {
   name: string;
   channels: IGuildTextChannel[];
   defaultValue?: string;
+  noneLabel?: string;
 }) {
   return (
-    <Select.Root name={name} required defaultValue={defaultValue}>
+    <Select.Root
+      name={name}
+      required={!noneLabel}
+      defaultValue={defaultValue ?? (noneLabel ? ROLE_NONE : undefined)}
+    >
       <Select.Trigger placeholder="Pick a channel" className="min-w-56" />
       <Select.Content>
+        {noneLabel && <Select.Item value={ROLE_NONE}>{noneLabel}</Select.Item>}
         {channels.map(channel => (
           <Select.Item key={channel.id} value={channel.id}>
             #{channel.name}
@@ -77,32 +102,33 @@ export function ChannelSelect({
  * Discord role for a team: announcements tag the role instead of pinging every
  * member. Sourced like the channel pickers (bot token, guild roles minus
  * @everyone and bot roles). Optional on a tile race, where "No role" falls
- * back to member pings; `required` (bingo) drops that choice.
+ * back to member pings; `required` (bingo) drops that choice. `name` and
+ * `noneLabel` let the same picker ask for any other role.
  */
 export function RoleSelect({
   roles,
   defaultValue,
   id,
   required = false,
+  name = 'teamRole',
+  noneLabel = 'No role — tag members individually',
 }: {
   roles: IGuildRole[];
   defaultValue?: string;
   id?: string;
   required?: boolean;
+  name?: string;
+  noneLabel?: string;
 }) {
   return (
     <Select.Root
-      name="teamRole"
+      name={name}
       required={required}
       defaultValue={defaultValue ?? (required ? undefined : ROLE_NONE)}
     >
       <Select.Trigger id={id} placeholder="Pick a role" className="min-w-56" />
       <Select.Content>
-        {!required && (
-          <Select.Item value={ROLE_NONE}>
-            No role — tag members individually
-          </Select.Item>
-        )}
+        {!required && <Select.Item value={ROLE_NONE}>{noneLabel}</Select.Item>}
         {roles.map(role => (
           <Select.Item key={role.id} value={role.id}>
             @{role.name}
@@ -113,15 +139,21 @@ export function RoleSelect({
   );
 }
 
-/** The approvals + announcements channel pickers, side by side. */
+/**
+ * The approvals + announcements channel pickers, side by side. A bingo also
+ * passes `submissionsChannelId` (null for none) to get the optional picker of
+ * the channel each submitted drop is posted in.
+ */
 export function ChannelFields({
   channels,
   approvalsChannelId,
   announcementsChannelId,
+  submissionsChannelId,
 }: {
   channels: IGuildTextChannel[];
   approvalsChannelId?: string;
   announcementsChannelId?: string;
+  submissionsChannelId?: string | null;
 }) {
   return (
     <>
@@ -145,6 +177,19 @@ export function ChannelFields({
           defaultValue={announcementsChannelId}
         />
       </div>
+      {submissionsChannelId !== undefined && (
+        <div className={fieldClass}>
+          <Label className="text-lg" htmlFor="submissionsChannelId">
+            Submissions channel (public)
+          </Label>
+          <ChannelSelect
+            name="submissionsChannelId"
+            channels={channels}
+            defaultValue={submissionsChannelId ?? undefined}
+            noneLabel="None: submitted drops are not posted"
+          />
+        </div>
+      )}
     </>
   );
 }
@@ -211,6 +256,38 @@ export function LocalDateTimeField({
   );
 }
 
+/**
+ * A yes or no setting. It posts how it was shown and then, when ticked, "on"
+ * under `name`, so the action can tell a change from a box left alone
+ * (`parseOnOff`).
+ */
+function OnOffField({
+  name,
+  label,
+  defaultChecked,
+}: {
+  name: string;
+  label: string;
+  defaultChecked: boolean;
+}) {
+  return (
+    <label className="flex items-center gap-2 pb-1 text-lg text-gray-300">
+      <input
+        type="hidden"
+        name={name}
+        value={defaultChecked ? SHOWN_ON : SHOWN_OFF}
+      />
+      <input
+        type="checkbox"
+        name={name}
+        value="on"
+        defaultChecked={defaultChecked}
+      />
+      {label}
+    </label>
+  );
+}
+
 /** When the event ends, posted under `endDate`. */
 export function EndDateTimeField(
   props: Omit<
@@ -226,6 +303,8 @@ export function EndDateTimeField(
  * No channel list (Discord API hiccup) degrades to the end date only — the
  * action leaves channels untouched when they aren't submitted. A draft whose
  * public page announces its start also gets a "Starts" field (`plannedStart`).
+ * An event that can start and end by itself gets a tick box for each
+ * (`autoStart`, `autoEnd`).
  */
 export function EventSettingsForm({
   endDate,
@@ -233,6 +312,9 @@ export function EventSettingsForm({
   channels,
   approvalsChannelId,
   announcementsChannelId,
+  submissionsChannelId,
+  autoStart,
+  autoEnd,
   errors,
 }: {
   /** The end to show in the field; omit when the event has no real one yet */
@@ -245,37 +327,78 @@ export function EventSettingsForm({
   channels: IGuildTextChannel[];
   approvalsChannelId: string;
   announcementsChannelId: string;
+  /** A bingo's submissions channel, null for none. Omit to leave the picker out. */
+  submissionsChannelId?: string | null;
+  /** Whether it starts / ends by itself. Omit either to leave its box out. */
+  autoStart?: boolean;
+  autoEnd?: boolean;
   errors?: string[] | null;
 }) {
   const pendingIntent = usePendingIntent();
   return (
     <>
-      <Form method="post" className="mt-3 flex flex-wrap items-end gap-3">
+      <Form method="post" className="flex flex-col gap-4">
         <input type="hidden" name="intent" value="updatesettings" />
-        {plannedStart !== undefined && (
-          <LocalDateTimeField
-            id="settingsPlannedStart"
-            name="plannedStart"
-            label="Starts"
-            defaultIso={plannedStart ?? undefined}
+        <SectionHeading title="When it runs" />
+        <Flex gap="4" wrap="wrap" align="end">
+          {plannedStart !== undefined && (
+            <LocalDateTimeField
+              id="settingsPlannedStart"
+              name="plannedStart"
+              label="Starts"
+              defaultIso={plannedStart ?? undefined}
+              onlyWhenChanged
+              clearable
+            />
+          )}
+          <EndDateTimeField
+            id="settingsEndDate"
+            defaultIso={endDate}
             onlyWhenChanged
-            clearable
           />
+        </Flex>
+        {(autoStart !== undefined || autoEnd !== undefined) && (
+          <Flex direction="column" gap="1">
+            {autoStart !== undefined && (
+              <OnOffField
+                name="autoStart"
+                label="Start by itself at the start time"
+                defaultChecked={autoStart}
+              />
+            )}
+            {autoEnd !== undefined && (
+              <>
+                <OnOffField
+                  name="autoEnd"
+                  label="End by itself at the end time"
+                  defaultChecked={autoEnd}
+                />
+                <Text as="p" size="2" className="max-w-3xl text-gray-500">
+                  Ending by itself: at the end time no more drops are taken, and
+                  it closes with its final standings once staff have approved or
+                  rejected the ones still waiting.
+                </Text>
+              </>
+            )}
+          </Flex>
         )}
-        <EndDateTimeField
-          id="settingsEndDate"
-          defaultIso={endDate}
-          onlyWhenChanged
-        />
         {channels.length > 0 && (
-          <ChannelFields
-            channels={channels}
-            approvalsChannelId={approvalsChannelId}
-            announcementsChannelId={announcementsChannelId}
-          />
+          <>
+            <SectionHeading title="Discord channels" />
+            <Flex gap="4" wrap="wrap" align="end">
+              <ChannelFields
+                channels={channels}
+                approvalsChannelId={approvalsChannelId}
+                announcementsChannelId={announcementsChannelId}
+                submissionsChannelId={submissionsChannelId}
+              />
+            </Flex>
+          </>
         )}
         <Button
           type="submit"
+          variant="primary"
+          className="w-fit"
           disabled={pendingIntent !== null}
           loading={pendingIntent === 'updatesettings'}
         >
@@ -296,6 +419,7 @@ export function TeamEditFields({
   roles,
   members,
   roleRequired = false,
+  fromRoles = false,
 }: {
   teamId: string;
   name: string;
@@ -304,6 +428,8 @@ export function TeamEditFields({
   roles: IGuildRole[];
   members: IPickerMember[];
   roleRequired?: boolean;
+  /** The roster is whoever holds the team's role, so there is nobody to pick */
+  fromRoles?: boolean;
 }) {
   return (
     <>
@@ -320,17 +446,21 @@ export function TeamEditFields({
           className="text-lg"
         />
       </div>
-      <div className={fieldClass}>
-        <Label className="text-lg" htmlFor={`editMembers-${teamId}`}>
-          Members
-        </Label>
-        <MemberPicker
-          id={`editMembers-${teamId}`}
-          members={members}
-          inputName="members"
-          defaultSelectedIds={memberDiscordIds}
-        />
-      </div>
+      {fromRoles ? (
+        <input type="hidden" name="fromRoles" value="1" />
+      ) : (
+        <div className={fieldClass}>
+          <Label className="text-lg" htmlFor={`editMembers-${teamId}`}>
+            Members
+          </Label>
+          <MemberPicker
+            id={`editMembers-${teamId}`}
+            members={members}
+            inputName="members"
+            defaultSelectedIds={memberDiscordIds}
+          />
+        </div>
+      )}
       <div className={fieldClass}>
         <Label className="text-lg" htmlFor={`editRole-${teamId}`}>
           Team role
@@ -352,11 +482,17 @@ export function AddTeamForm({
   members,
   errors,
   roleRequired = false,
+  fromRoles = false,
 }: {
   roles: IGuildRole[];
   members: IPickerMember[];
   errors?: string[] | null;
   roleRequired?: boolean;
+  /**
+   * The roster is whoever holds the team's role: there is nobody to pick, and
+   * with no role chosen the events service makes one, plus a team channel
+   */
+  fromRoles?: boolean;
 }) {
   const submitting = usePendingIntent() === 'addteam';
 
@@ -380,17 +516,34 @@ export function AddTeamForm({
             placeholder="Blood Reapers"
           />
         </div>
-        <div className={fieldClass}>
-          <Label className="text-lg" htmlFor="members">
-            Members
-          </Label>
-          <MemberPicker id="members" members={members} inputName="members" />
-        </div>
+        {fromRoles ? (
+          <input type="hidden" name="fromRoles" value="1" />
+        ) : (
+          <div className={fieldClass}>
+            <Label className="text-lg" htmlFor="members">
+              Members
+            </Label>
+            <MemberPicker id="members" members={members} inputName="members" />
+          </div>
+        )}
         <div className={fieldClass}>
           <Label className="text-lg" htmlFor="teamRole">
             Team role
           </Label>
-          <RoleSelect id="teamRole" roles={roles} required={roleRequired} />
+          <RoleSelect
+            id="teamRole"
+            roles={roles}
+            required={roleRequired && !fromRoles}
+            noneLabel={
+              fromRoles ? 'Make a new role and team channel' : undefined
+            }
+          />
+          {fromRoles && (
+            <Text size="3" className="text-gray-500">
+              Whoever holds the role is on the team. Players pick theirs on the
+              join panel; move someone by changing their role in Discord.
+            </Text>
+          )}
         </div>
         {errors && <ActionErrors errors={errors} />}
         <Button

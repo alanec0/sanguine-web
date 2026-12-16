@@ -1,17 +1,26 @@
 import * as process from 'process';
-import { createCookieSessionStorage, redirect } from 'react-router';
+import {
+  createCookie,
+  createCookieSessionStorage,
+  redirect,
+} from 'react-router';
 import { Authenticator } from 'remix-auth';
 import { OAuth2Strategy } from 'remix-auth-oauth2';
 import { getGuildMember } from '~/services/discord-admin-service.server';
 import { audit } from '~/services/audit.server';
+import { participantCookie } from '~/services/participant.server';
+import { bingoReturnPath } from '~/utils/bingo-ref';
 
 /**
  * Discord OAuth for the admin portal. Anyone can complete Discord's side of the
- * dance (OAuth providers don't know about guild roles), but the verify callback
- * refuses to mint a session for non-staff — the staff-role check (the same roles
- * the events bot honors) throws NOT_STAFF_MESSAGE, the callback flashes it and
- * bounces to /login, and no session is ever written. requireStaff still gates
- * every /admin loader and action as defense in depth.
+ * dance (OAuth providers don't know about guild roles), but only staff (the same
+ * roles the events bot honors) get a session: for anyone else completeDiscordLogin
+ * writes none, flashes NOT_STAFF_MESSAGE and bounces to /login. requireStaff still
+ * gates every /admin loader and action as defense in depth.
+ *
+ * The same dance is one of a bingo participant's two doors (see
+ * participant.server.ts): started from a bingo page it returns there, and whoever
+ * completes it is known by their Discord id, staff or not.
  */
 export interface ISessionUser {
   discordId: string;
@@ -113,9 +122,6 @@ const verifyDiscordUser = async (
       isStaff,
       isModerator,
     });
-    if (!isStaff) {
-      throw new Error(NOT_STAFF_MESSAGE);
-    }
     return {
       discordId: profile.id,
       username,
@@ -126,10 +132,6 @@ const verifyDiscordUser = async (
       isModerator,
     };
   } catch (error) {
-    // The denied path is already audited above as auth.login with isStaff:false.
-    if (error instanceof Error && error.message === NOT_STAFF_MESSAGE) {
-      throw error;
-    }
     // The callback turns this into a flashed error on /login; make sure the real
     // cause also lands in the server log.
     audit('auth.login_failed', {
@@ -171,28 +173,72 @@ const authenticator = new Authenticator<ISessionUser>().use(
 const getSession = (request: Request) =>
   sessionStorage.getSession(request.headers.get('Cookie'));
 
-/** Starts the Discord dance: always throws the redirect to Discord's consent screen. */
+// The bingo page a sign-in started from, kept across the trip to Discord
+const returnToCookie = createCookie('__sanguine_return', {
+  path: '/auth',
+  httpOnly: true,
+  sameSite: 'lax',
+  maxAge: 60 * 10,
+  secure: isProduction,
+});
+
+/**
+ * Starts the Discord dance: always throws the redirect to Discord's consent screen.
+ * A `returnTo` field naming a bingo page is where the visitor lands afterwards.
+ */
 export const beginDiscordLogin = async (request: Request): Promise<never> => {
-  await authenticator.authenticate(DISCORD_STRATEGY, request);
+  const returnTo = bingoReturnPath(
+    (await request.clone().formData()).get('returnTo'),
+  );
+  try {
+    await authenticator.authenticate(DISCORD_STRATEGY, request);
+  } catch (thrown) {
+    if (thrown instanceof Response) {
+      // Always written, so a stale one never sends a staff login to a bingo page
+      thrown.headers.append(
+        'Set-Cookie',
+        await returnToCookie.serialize(
+          returnTo ?? '',
+          returnTo ? {} : { maxAge: 0 },
+        ),
+      );
+    }
+    throw thrown;
+  }
   // authenticate only returns on the callback leg, which never reaches here.
   throw redirect('/login');
 };
 
 /**
- * Finishes the dance on the callback: staff get a session and land on /admin;
- * anyone else lands back on /login with the reason flashed (NOT_STAFF_MESSAGE for a
- * real account without a staff role).
+ * Finishes the dance on the callback. Whoever completes it is signed in as a
+ * bingo participant. Staff also get a session and land on /admin, or back on the
+ * bingo page they started from. Anyone else gets no session: they return to that
+ * bingo page, or to /login with NOT_STAFF_MESSAGE flashed if they were after the
+ * portal.
  */
 export const completeDiscordLogin = async (
   request: Request,
 ): Promise<Response> => {
   const session = await getSession(request);
+  const returnTo = bingoReturnPath(
+    await returnToCookie.parse(request.headers.get('Cookie')),
+  );
   try {
     const user = await authenticator.authenticate(DISCORD_STRATEGY, request);
-    session.set('user', user);
-    return redirect('/admin', {
-      headers: { 'Set-Cookie': await sessionStorage.commitSession(session) },
-    });
+    const headers = new Headers();
+    headers.append('Set-Cookie', await participantCookie(user.discordId));
+    headers.append(
+      'Set-Cookie',
+      await returnToCookie.serialize('', { maxAge: 0 }),
+    );
+    if (!user.isStaff && !returnTo) {
+      throw new Error(NOT_STAFF_MESSAGE);
+    }
+    if (user.isStaff) {
+      session.set('user', user);
+      headers.append('Set-Cookie', await sessionStorage.commitSession(session));
+    }
+    return redirect(returnTo ?? '/admin', { headers });
   } catch (error) {
     if (error instanceof Response) {
       throw error;

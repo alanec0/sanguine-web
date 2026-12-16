@@ -68,6 +68,12 @@ describe('toBingoTileInputs', () => {
         name: '',
         description: null,
         imageUrl: 'https://oldschool.runescape.wiki/images/Vorkath.png',
+        items: [
+          { name: "Vorkath's head", itemId: 21907 },
+          { name: 'Vorki', itemId: null },
+        ],
+        itemSources: ['bosses/vorkath'],
+        excludedItems: [{ name: 'Jar of Decay', itemId: 22106 }],
         tiers: [{ quantity: 1, points: 4 }],
       },
     ];
@@ -83,6 +89,9 @@ describe('toBingoTileInputs', () => {
         id: 'b2',
         name: '',
         imageUrl: 'https://oldschool.runescape.wiki/images/Vorkath.png',
+        items: [{ name: "Vorkath's head", itemId: 21907 }, { name: 'Vorki' }],
+        itemSources: ['bosses/vorkath'],
+        excludedItems: [{ name: 'Jar of Decay', itemId: 22106 }],
         tiers: [{ quantity: 1, points: 4 }],
       },
     ]);
@@ -274,6 +283,21 @@ describe('bingoBoardProblems', () => {
     ]);
   });
 
+  it('names a tile whose item list is longer than the events API takes', () => {
+    const items = [...Array(501).keys()].map(i => ({ name: `Item ${i}` }));
+    const tiles = grid(3).map((tile, i) =>
+      i === 1
+        ? { ...tile, items }
+        : i === 2
+          ? { ...tile, items: items.slice(0, 500) }
+          : tile,
+    );
+
+    expect(bingoBoardProblems(board(tiles), { requireNames: false })).toEqual([
+      'Tile #2: lists 501 items, and a tile takes 500 at most. Use fewer sources or add exceptions.',
+    ]);
+  });
+
   it('checks the bonuses against the deepest tile', () => {
     expect(
       bingoBoardProblems(board(grid(3), [5, 10]), { requireNames: true }),
@@ -391,7 +415,18 @@ describe('parseBingoBoardPayload', () => {
             tiers: SEED_TIERS,
             index: 4,
           },
-          { name: '', tiers: [{ quantity: 1, points: 1, tier: 1 }] },
+          {
+            name: '',
+            items: [
+              { name: 'Vorki', itemId: 21992 },
+              { name: 'Typed by hand', itemId: null },
+              'Vorki',
+              7,
+            ],
+            itemSources: ['bosses/vorkath', 7],
+            excludedItems: [{ name: 'Jar of Decay', itemId: 22106 }, null],
+            tiers: [{ quantity: 1, points: 1, tier: 1 }],
+          },
         ],
       }),
     );
@@ -406,7 +441,13 @@ describe('parseBingoBoardPayload', () => {
           description: 'Any seed',
           tiers: SEED_TIERS,
         },
-        { name: '', tiers: [{ quantity: 1, points: 1 }] },
+        {
+          name: '',
+          items: [{ name: 'Vorki', itemId: 21992 }, { name: 'Typed by hand' }],
+          itemSources: ['bosses/vorkath'],
+          excludedItems: [{ name: 'Jar of Decay', itemId: 22106 }],
+          tiers: [{ quantity: 1, points: 1 }],
+        },
       ],
     });
   });
