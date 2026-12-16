@@ -473,38 +473,36 @@ function PersonalBestsSkeleton() {
       <Flex direction="column">
         <SkeletonPageHeader titleWidth="w-56" />
 
-        {/* Toolbar */}
-        <Flex gap="2" align="center" className="mb-2">
-          <div className="h-9 w-72 animate-pulse rounded-sm border border-gray-800 bg-gray-900"></div>
+        {/* Toolbar: search + size filter */}
+        <Flex
+          gap="2"
+          align="center"
+          wrap="wrap"
+          className="border-b border-gray-800 py-3"
+        >
+          <div className="h-9 w-72 max-w-full animate-pulse rounded-sm border border-gray-800 bg-gray-900"></div>
+          <div className="h-8 w-32 animate-pulse rounded-sm bg-gray-800/50"></div>
         </Flex>
 
-        {/* Boss sections */}
-        {[0, 1].map(section => (
-          <Box key={section} className="mt-8">
-            <Flex
-              align="center"
-              gap="2"
-              className="border-b border-gray-700 pb-1"
-            >
-              <div className="h-8 w-8 shrink-0 animate-pulse rounded-sm bg-gray-800/50"></div>
-              <div className="h-5 w-44 animate-pulse rounded-sm bg-gray-800/50"></div>
+        {/* Column header + one record row per board */}
+        <div className="mt-2 border-b border-gray-700 px-2 py-2.5 md:px-3">
+          <div className="h-4 w-16 animate-pulse rounded-sm bg-gray-800/50"></div>
+        </div>
+        {[...Array(12)].map((_, idx) => (
+          <div
+            key={idx}
+            className={`grid grid-cols-[minmax(0,1fr)_5.25rem_2.75rem] items-center gap-x-3 px-2 py-2 md:grid-cols-[minmax(0,1.2fr)_7rem_minmax(0,1fr)_5.75rem_6rem_3rem] md:px-3 ${idx % 2 === 1 ? 'bg-sanguine-red/[0.05]' : ''}`}
+          >
+            <Flex align="center" gap="3" className="min-w-0">
+              <div className="h-7 w-7 shrink-0 animate-pulse rounded-sm bg-gray-800/50"></div>
+              <div className="h-4 w-40 max-w-full animate-pulse rounded-sm bg-gray-800/50"></div>
             </Flex>
-            <Box mt="3">
-              {[...Array(4)].map((_, idx) => (
-                <Flex
-                  key={idx}
-                  align="center"
-                  gap="3"
-                  className={`px-2 py-2.5 ${idx % 2 === 1 ? 'bg-sanguine-red/[0.05]' : ''}`}
-                >
-                  <div className="h-4 w-8 shrink-0 animate-pulse rounded-sm bg-gray-800/50"></div>
-                  <div className="h-4 w-16 shrink-0 animate-pulse rounded-sm bg-gray-800/50"></div>
-                  <div className="h-4 w-52 max-w-full flex-1 animate-pulse rounded-sm bg-gray-800/50"></div>
-                  <div className="hidden h-4 w-10 animate-pulse rounded-sm bg-gray-800/40 sm:block"></div>
-                </Flex>
-              ))}
-            </Box>
-          </Box>
+            <div className="hidden h-4 w-12 animate-pulse rounded-sm bg-gray-800/40 md:block"></div>
+            <div className="hidden h-4 w-32 max-w-full animate-pulse rounded-sm bg-gray-800/50 md:block"></div>
+            <div className="h-4 w-14 animate-pulse justify-self-end rounded-sm bg-gray-800/50"></div>
+            <div className="hidden h-4 w-20 animate-pulse rounded-sm bg-gray-800/40 md:block"></div>
+            <div className="h-4 w-6 animate-pulse justify-self-end rounded-sm bg-gray-800/40"></div>
+          </div>
         ))}
       </Flex>
     </Container>

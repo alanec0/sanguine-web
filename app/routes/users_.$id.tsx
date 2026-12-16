@@ -23,6 +23,7 @@ import {
   buildUserCategoryBests,
   collectParticipantDiscordIds,
   formatScaleLabel,
+  heldByCurrentMembers,
 } from '~/utils/personal-bests';
 import { buildBossImageMap } from '~/utils/pb-boss-image.server';
 import { PbTeam, PbTime, rankBadge } from '~/components/PbTeam';
@@ -234,7 +235,6 @@ export async function loader({ params }: LoaderFunctionArgs) {
   // Pull the full field for the member's categories so their times can be ranked against the clan.
   const allPbsInCategories =
     await getPersonalBestsByCategoryKeys(pbCategoryKeys);
-  const personalBests = buildUserCategoryBests(discordId, allPbsInCategories);
 
   // Only resolve names for the people who actually appear in those PBs or raid rosters
   // ({} and no query if none).
@@ -244,6 +244,16 @@ export async function loader({ params }: LoaderFunctionArgs) {
       ...raids.flatMap(raid => raid.participantDiscordIds),
     ]),
   ]);
+
+  // Rank against the same field the personal bests page shows: a record is off the boards once
+  // anyone who set it has left the clan. This page's own subject always counts as here.
+  const personalBests = buildUserCategoryBests(
+    discordId,
+    heldByCurrentMembers(
+      allPbsInCategories,
+      id => id === discordId || id in pbNameByDiscordId,
+    ),
+  );
 
   const pbBossImageByName = buildBossImageMap([
     ...personalBests.map(pb => pb.bossName),
