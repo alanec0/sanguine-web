@@ -298,6 +298,14 @@ export async function action({ request, params }: ActionFunctionArgs) {
     });
     return { intent, errors: null, submitted: true };
   } catch (e) {
+    // Behind a rush of other drops the events service can take the drop and
+    // still be queueing its Discord post when this gives up waiting
+    if (e instanceof Error && e.name === 'TimeoutError') {
+      return refused(
+        'That took too long to confirm. Your drop may still have gone through: check Your drops before sending it again.',
+        504,
+      );
+    }
     return eventsApiFailure(e, intent);
   }
 }
