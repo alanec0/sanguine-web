@@ -1,5 +1,9 @@
+import { isbot } from 'isbot';
 import { getWrappedYear, type IWrappedYear } from '~/data/wrapped';
 import { getSessionUser } from '~/services/auth.server';
+import { createLogger } from '~/utils/logger.server';
+
+const log = createLogger('wrapped');
 
 /**
  * The compiled year a visitor asked for, if they may see it: a published year is anyone's, a
@@ -20,3 +24,16 @@ export const requireWrappedYear = async (
   }
   return wrappedYear;
 };
+
+/**
+ * One line for each member page served, which the ops dashboard counts: whose page it was, and
+ * whether a bot asked (a chat app building a link preview, a crawler). Nothing about the visitor.
+ */
+export const logWrappedView = (
+  request: Request,
+  page: { year: number; member: string; nickname: string },
+) =>
+  log.info(
+    { kind: 'wrapped', ...page, bot: isbot(request.headers.get('user-agent')) },
+    'Wrapped page viewed',
+  );
