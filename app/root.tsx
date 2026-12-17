@@ -8,6 +8,7 @@ import {
   ScrollRestoration,
   useRouteError,
   type LinksFunction,
+  type Location,
   type MetaFunction,
 } from 'react-router';
 import { Theme } from '@radix-ui/themes';
@@ -36,6 +37,19 @@ export const meta: MetaFunction = ({ location }) =>
     pathname: location.pathname,
   });
 
+/**
+ * A Wrapped story steps by its address's hash, and a step is a history entry the router gave
+ * no key. Every entry of one visit to a story shares that visit's scroll key: a step leaves
+ * the page where it is, a new visit starts at the top, and going back returns to where the
+ * story was left.
+ */
+const storyVisits = new Map<string, string>();
+const scrollKey = ({ pathname, key }: Location) => {
+  if (!pathname.startsWith('/wrapped/')) return key;
+  if (key !== 'default') storyVisits.set(pathname, key);
+  return `${pathname}:${storyVisits.get(pathname) ?? ''}`;
+};
+
 export function Layout() {
   return (
     <html lang="en" style={{ height: '100%' }}>
@@ -57,7 +71,7 @@ export function Layout() {
           <div className="px-4 pt-[73px] sm:px-6">
             <Outlet />
           </div>
-          <ScrollRestoration />
+          <ScrollRestoration getKey={scrollKey} />
           <Scripts />
         </Theme>
       </body>
