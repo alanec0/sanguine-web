@@ -39,7 +39,10 @@ import { XpScene } from '~/components/wrapped/XpScene';
 import { getWrappedMember } from '~/data/wrapped';
 import { getDiscordLinks } from '~/services/discord-links.server';
 import { getNicknameMapByDiscordIds } from '~/services/sanguine-service.server';
-import { requireWrappedYear } from '~/services/wrapped-service.server';
+import {
+  logWrappedView,
+  requireWrappedYear,
+} from '~/services/wrapped-service.server';
 import dayjs from '~/utils/dayjs';
 import { canonicalUrl, pageMeta } from '~/utils/seo';
 import { placingsOf } from '~/utils/wrapped-placings';
@@ -78,6 +81,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
   if (!member || !name) {
     throw new Response('Not found', { status: 404 });
   }
+  logWrappedView(request, { year, member: discordId, nickname: name });
   const daysInClan = dayjs().diff(dayjs(member.joined), 'day');
   return {
     year,

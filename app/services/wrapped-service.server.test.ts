@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getWrappedYear } from '~/data/wrapped';
 import { getSessionUser } from '~/services/auth.server';
-import { requireWrappedYear } from './wrapped-service.server';
+import { logWrappedView, requireWrappedYear } from './wrapped-service.server';
+
+const info = vi.hoisted(() => vi.fn());
 
 vi.mock('~/data/wrapped', () => ({ getWrappedYear: vi.fn() }));
 vi.mock('~/services/auth.server', () => ({ getSessionUser: vi.fn() }));
+vi.mock('~/utils/logger.server', () => ({
+  createLogger: () => ({ info }),
+}));
 
 const request = new Request('https://sanguine-osrs.com/wrapped/2026');
 const stored = (published: boolean) =>
@@ -60,5 +65,38 @@ describe('requireWrappedYear', () => {
     expect(await refusal('2026.0')).toBe(404);
     expect(await refusal('0x7EA')).toBe(404);
     expect(getWrappedYear).not.toHaveBeenCalled();
+  });
+});
+
+describe('logWrappedView', () => {
+  const page = { year: 2026, member: '123456789012345678', nickname: 'Alice' };
+  const asked = (userAgent: string) =>
+    new Request('https://sanguine-osrs.com/wrapped/2026/123456789012345678', {
+      headers: { 'user-agent': userAgent, 'fly-client-ip': '203.0.113.7' },
+    });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('logs whose page it was and nothing about the visitor', () => {
+    logWrappedView(
+      asked('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/162.0'),
+      page,
+    );
+    expect(info).toHaveBeenCalledWith(
+      { kind: 'wrapped', ...page, bot: false },
+      'Wrapped page viewed',
+    );
+  });
+
+  it('marks a chat app reading the page for a link preview', () => {
+    logWrappedView(
+      asked(
+        'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+      ),
+      page,
+    );
+    expect(info.mock.calls[0][0]).toMatchObject({ bot: true });
   });
 });

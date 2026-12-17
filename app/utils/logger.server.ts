@@ -10,6 +10,7 @@ import pino from 'pino';
  *  - `{ kind: 'outbound', provider, op, durationMs, status }` — see utils/outbound.server.ts
  *  - `{ kind: 'cache', name, result: 'hit' | 'miss' | 'stale' }` — see utils/cached-fetcher.ts
  *  - `{ kind: 'db', durationMs, query }` — slow Prisma queries
+ *  - `{ kind: 'wrapped', year, member, nickname, bot }` — see services/wrapped-service.server.ts
  */
 const isProduction = process.env.NODE_ENV === 'production';
 
