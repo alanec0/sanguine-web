@@ -15,6 +15,8 @@ type PageMeta = {
   title?: string;
   description: string;
   pathname: string;
+  /** The page's own share picture, in place of the site's banner. */
+  image?: { url: string; width: number; height: number };
 };
 
 /**
@@ -25,6 +27,7 @@ export const pageMeta = ({
   title,
   description,
   pathname,
+  image = { url: SHARE_IMAGE_URL, width: 600, height: 240 },
 }: PageMeta): MetaDescriptor[] => {
   const url = canonicalUrl(pathname);
   const shareTitle = title ?? SITE_TITLE;
@@ -39,14 +42,14 @@ export const pageMeta = ({
     { property: 'og:url', content: url },
     { property: 'og:type', content: 'website' },
     { property: 'og:site_name', content: SITE_NAME },
-    { property: 'og:image', content: SHARE_IMAGE_URL },
-    { property: 'og:image:width', content: '600' },
-    { property: 'og:image:height', content: '240' },
+    { property: 'og:image', content: image.url },
+    { property: 'og:image:width', content: String(image.width) },
+    { property: 'og:image:height', content: String(image.height) },
 
     { name: 'twitter:card', content: 'summary_large_image' },
     { name: 'twitter:title', content: shareTitle },
     { name: 'twitter:description', content: description },
-    { name: 'twitter:image', content: SHARE_IMAGE_URL },
+    { name: 'twitter:image', content: image.url },
   ];
 };
 

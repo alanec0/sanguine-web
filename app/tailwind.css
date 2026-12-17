@@ -16,6 +16,40 @@
   --letter-spacing-8: -0.01em;
   --letter-spacing-9: -0.025em;
 }
+/* Sanguine Wrapped: only the scene the address names is on screen, the first when it names
+   none. The address is read by :target until the page's script runs (and for good with
+   scripts off); from then on the stage marks the scene itself (Stage.tsx). */
+.wrapped-stage > section {
+  display: none;
+}
+.wrapped-stage:not([data-live]) > section:has(> :target),
+.wrapped-stage:not([data-live]):not(:has(> section > :target))
+  > section:first-of-type {
+  display: flex;
+}
+/* Its own rule: a browser with no :has() drops the one above whole */
+.wrapped-stage[data-live] > section[data-on-screen] {
+  display: flex;
+}
+
+/* A story is laid out for one size of stage (48rem by 42rem). A screen with room for more
+   draws the whole of it larger, in steps that keep it on screen under the navbar. */
+@media (min-width: 1280px) and (min-height: 960px) {
+  .wrapped-scale {
+    zoom: 1.25;
+  }
+}
+@media (min-width: 1536px) and (min-height: 1130px) {
+  .wrapped-scale {
+    zoom: 1.5;
+  }
+}
+@media (min-width: 1920px) and (min-height: 1460px) {
+  .wrapped-scale {
+    zoom: 2;
+  }
+}
+
 @layer base {
   @font-face {
     font-family: 'runescape';

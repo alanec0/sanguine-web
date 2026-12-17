@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /users/
+Disallow: /wrapped
 Disallow: /drops
 Disallow: /bingo
 Disallow: /events/

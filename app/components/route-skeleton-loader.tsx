@@ -110,6 +110,11 @@ function RouteSkeletonLoader() {
       return <TileRaceSkeleton />;
     }
 
+    // Sanguine Wrapped: the clan's story and a member's
+    if (targetPath.startsWith('/wrapped')) {
+      return <WrappedSkeleton />;
+    }
+
     // Events admin pages (/admin, /admin/tile-race)
     if (targetPath.startsWith('/admin')) {
       return <AdminSkeleton />;
@@ -1228,6 +1233,27 @@ function TileRaceSkeleton() {
         </div>
       </Flex>
     </Box>
+  );
+}
+
+// Wrapped Skeleton — mirrors the stage: the red-framed black panel under its header
+// strip, with ghosts of the scene's one number and its sentence.
+function WrappedSkeleton() {
+  return (
+    <div className="px-4 sm:px-6">
+      <div className="flex min-h-[calc(100dvh-73px)] flex-col justify-center py-4">
+        <div className="wrapped-scale flex min-h-[calc(100dvh-73px-2rem)] w-full max-w-3xl flex-col self-center border-2 border-sanguine-red bg-black sm:min-h-[42rem]">
+          <div className="border-b-2 border-sanguine-red px-3 py-2.5">
+            <div className="h-4 w-56 animate-pulse rounded-sm bg-gray-800/50"></div>
+          </div>
+          <div className="flex flex-1 flex-col items-center justify-center gap-6 p-4">
+            <div className="h-20 w-56 animate-pulse rounded-sm bg-gray-800/50"></div>
+            <div className="h-5 w-64 animate-pulse rounded-sm bg-gray-800/40"></div>
+            <div className="h-5 w-72 max-w-full animate-pulse rounded-sm bg-gray-800/40"></div>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 

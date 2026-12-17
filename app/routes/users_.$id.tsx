@@ -70,12 +70,13 @@ import {
   getCompetitionImageUrl,
   getFallbackImageUrl,
 } from '~/utils/competition-images';
-import { fetchRankImage, rankLabel } from '~/utils/clan-ranks';
+import { fetchRankImage, isWinnerRank, rankLabel } from '~/utils/clan-ranks';
 import { matchesAccountName } from '~/utils/account-matching';
 import { getRaidCompletionsForDiscordId } from '~/data/raid-completions';
 import { isClanPointAudit } from '~/utils/point-types';
 import { getSlayerRecordForDiscordId } from '~/services/slayer-service.server';
 import { getBountyRecordForDiscordId } from '~/services/bounty-service.server';
+import { getPublishedWrappedYearFor } from '~/data/wrapped';
 import { ordinal } from '~/utils/bounty';
 import { LocalDate } from '~/components/LocalDate';
 import { pageMeta } from '~/utils/seo';
@@ -107,6 +108,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
     slayerRecord,
     bounties,
     templeClog,
+    wrappedYear,
   ] = await Promise.all([
     getUserWithNickname(discordId),
     getAuditDataForUserById(discordId),
@@ -117,6 +119,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
     getSlayerRecordForDiscordId(discordId),
     getBountyRecordForDiscordId(discordId),
     getGroupCollectionLog().catch(() => null),
+    getPublishedWrappedYearFor(discordId),
   ]);
   // Unknown ids (stale links, placeholder URLs like /users/YOUR_ID) are a 404, not a crash.
   if (!user) {
@@ -328,6 +331,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
   ).flat();
 
   return {
+    wrappedYear,
     user: { ...user, clanPoints: user.clanPoints + skipPointsSpent },
     spendableClanPoints: user.clanPoints,
     skipPointsSpent,
@@ -364,6 +368,7 @@ const ALL_ACCOUNTS = 'all';
 
 export default function UserById() {
   const {
+    wrappedYear,
     user,
     spendableClanPoints,
     skipPointsSpent,
@@ -651,12 +656,10 @@ export default function UserById() {
     : /^[aeiou]/i.test(mainRankLabel)
       ? 'an'
       : 'a';
-  const isWinnerRank = ['blood', 'leader', 'skiller'].includes(
-    mainRole.toLocaleLowerCase(),
-  );
+  const holdsWinnerRank = isWinnerRank(mainRole.toLocaleLowerCase());
   const ledeRankPhrase = isGuest
     ? `${rankArticle} guest`
-    : isWinnerRank
+    : holdsWinnerRank
       ? `the current ${mainRankLabel}`
       : `${rankArticle} ${mainRankLabel}`;
   const hasAnyRecord =
@@ -858,6 +861,16 @@ export default function UserById() {
                     {pbMedalSummary}
                   </span>
                 )}
+              </InfoboxRow>
+            )}
+            {wrappedYear && (
+              <InfoboxRow label="Wrapped">
+                <Link
+                  to={`/wrapped/${wrappedYear}/${user.discordId}`}
+                  className="text-sanguine-bright hover:text-white"
+                >
+                  {wrappedYear} in Sanguine
+                </Link>
               </InfoboxRow>
             )}
           </dl>

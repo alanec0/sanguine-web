@@ -44,6 +44,10 @@ const mockAliases = mockMode
       mockAlias('~/data/wrapped', './app/mocks/wrapped/index.ts'),
       mockAlias('~/data/api-tokens', './app/mocks/api-tokens/index.ts'),
       mockAlias(
+        '~/services/discord-links.server',
+        './app/mocks/discord-links.server.ts',
+      ),
+      mockAlias(
         '~/data/monthly-winners',
         './app/mocks/monthly-winners/index.ts',
       ),
