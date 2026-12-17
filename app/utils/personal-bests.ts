@@ -103,6 +103,30 @@ export const heldByCurrentMembers = (
 export const formatPbTimeDisplay = (timeDisplay: string): string =>
   timeDisplay.replace(/^0(\d:)/, '$1');
 
+const CLOCK = /^(\d+):(\d{2})(?:\.(\d+))?$/;
+
+/**
+ * A result as a stopwatch running up to it showed it, `share` of the way there (0 to 1): the
+ * same fields, counting. A delve's depth counts up the same way.
+ */
+export const pbOnTheWay = (display: string, share: number): string => {
+  if (share >= 1) return display;
+  const clock = CLOCK.exec(display);
+  if (!clock) {
+    return display.replace(/\d+$/, depth => String(Math.floor(+depth * share)));
+  }
+  const [, minutes, seconds, fraction = ''] = clock;
+  const unit = 10 ** fraction.length;
+  const now = Math.floor(
+    ((+minutes * 60 + +seconds) * unit + +fraction) * share,
+  );
+  const whole = Math.floor(now / unit);
+  const shown = `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+  return fraction
+    ? `${shown}.${String(now % unit).padStart(fraction.length, '0')}`
+    : shown;
+};
+
 // A (boss, scale, invocation) bucket with each team's best result, best first.
 export interface ICategoryLeaderboard {
   categoryKey: string;
@@ -149,7 +173,7 @@ export const formatCategoryLabel = (
 ): string =>
   scale === 1 && raidLevel == null
     ? bossName
-    : `${bossName} — ${formatScaleLabel(scale, raidLevel)}`;
+    : `${bossName}, ${formatScaleLabel(scale, raidLevel)}`;
 
 const sortCategories = (
   a: Pick<ICategoryLeaderboard, 'bossName' | 'scale' | 'raidLevel'>,

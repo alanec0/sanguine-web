@@ -4,6 +4,9 @@ node_modules
 /build
 .env
 
+# Sanguine Wrapped dry runs (npm run wrapped:build)
+/.wrapped
+
 # Sentry Config File
 .sentryclirc
 

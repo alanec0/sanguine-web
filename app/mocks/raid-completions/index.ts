@@ -18,6 +18,11 @@ export const getRaidCompletionsForDiscordId = async (
     ),
   );
 
+export const getRaidCompletionsWithAwardsSince = async (
+  since: string,
+): Promise<IRaidCompletion[]> =>
+  MOCK_RAID_COMPLETIONS.filter(raid => raid.approvedAt >= since);
+
 export const getRaidCompletionsSince = async (
   since: string,
 ): Promise<IRaidCompletionParticipation[]> =>

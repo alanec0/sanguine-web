@@ -28,24 +28,35 @@ export interface IRaidCompletion {
   approvedAt: string;
 }
 
+const RAID_COMPLETION_SELECT = {
+  id: true,
+  raidDisplayName: true,
+  participantDiscordIds: true,
+  rotwApplied: true,
+  awards: true,
+  approvedAt: true,
+} as const;
+
 // A member's approved raids, newest first (approvedAt is ISO, so string order is time order).
 export const getRaidCompletionsForDiscordId = async (
   discordId: string,
 ): Promise<IRaidCompletion[]> => {
   const rows = await prisma.raidCompletions.findMany({
     where: { participantDiscordIds: { has: discordId } },
-    select: {
-      id: true,
-      raidDisplayName: true,
-      participantDiscordIds: true,
-      rotwApplied: true,
-      awards: true,
-      approvedAt: true,
-    },
+    select: RAID_COMPLETION_SELECT,
     orderBy: { approvedAt: 'desc' },
   });
   return rows;
 };
+
+// Every approved raid on or after `since` (ISO), with what each participant was paid.
+export const getRaidCompletionsWithAwardsSince = (
+  since: string,
+): Promise<IRaidCompletion[]> =>
+  prisma.raidCompletions.findMany({
+    where: { approvedAt: { gte: since } },
+    select: RAID_COMPLETION_SELECT,
+  });
 
 export interface IRaidCompletionParticipation {
   raidDisplayName: string;

@@ -3,7 +3,7 @@ import { toTitleCase } from '~/utils/string-helpers';
 import { createLogger } from '~/utils/logger.server';
 import { httpError, trackOutbound } from '~/utils/outbound.server';
 
-import { wikiItemIconUrl, type OSRSItem } from '~/utils/osrs-item';
+import { itemIconUrl, wikiItemIconUrl, type OSRSItem } from '~/utils/osrs-item';
 
 // Re-exported so server-side importers can keep a single import; client code
 // must import these from `~/utils/osrs-item` directly.
@@ -25,19 +25,6 @@ interface MappingItem {
   id: number;
   name: string;
 }
-
-// Pets/items whose wiki image filename doesn't match the standard `{Name}_detail.png` pattern
-const customItemIcons: Record<number, string> = {
-  13323:
-    'https://oldschool.runescape.wiki/images/Baby_chinchompa_%28grey%29_detail.png',
-  20665:
-    'https://oldschool.runescape.wiki/images/Rift_guardian_%28fire%29_detail.png',
-  22746:
-    'https://oldschool.runescape.wiki/images/Ikkle_hydra_%28serpentine%29_detail.png',
-  27590:
-    'https://oldschool.runescape.wiki/images/Muphin_%28ranged%29_detail.png',
-  31285: 'https://oldschool.runescape.wiki/images/Gull_detail.png',
-};
 
 const WIKI_HEADERS = {
   'User-Agent': 'sanguine-osrs.com - Clan Website (sanguine.pvm@gmail.com)',
@@ -135,9 +122,7 @@ export async function fetchOSRSItem(itemId: number): Promise<OSRSItem | null> {
   if (untradeableItems[itemId]) {
     const itemName = untradeableItems[itemId];
     const icon =
-      itemId === 0
-        ? '/sanguine_icon.png'
-        : customItemIcons[itemId] ?? wikiItemIconUrl(itemName);
+      itemId === 0 ? '/sanguine_icon.png' : itemIconUrl(itemId, itemName);
 
     const itemData: OSRSItem = {
       id: itemId,
@@ -263,7 +248,7 @@ export async function searchItems(
     .slice(0, limit)
     .map(item => ({
       name: item.name,
-      icon: customItemIcons[item.id] ?? wikiItemIconUrl(item.name),
+      icon: itemIconUrl(item.id, item.name),
     }));
 }
 

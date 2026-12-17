@@ -122,6 +122,33 @@ export const getGuildMember = async (
   return (await response.json()) as IGuildMember;
 };
 
+interface IListedGuildMember {
+  roles: string[];
+  user: { id: string };
+}
+
+const MEMBER_PAGE = 1000;
+
+// Needs the bot's Server Members intent
+const listGuildMembers = async (after = '0'): Promise<IListedGuildMember[]> => {
+  const page = await discordFetchJson<IListedGuildMember[]>(
+    `/guilds/${guildId}/members?limit=${MEMBER_PAGE}&after=${after}`,
+    'members',
+  );
+  const last = page.at(-1);
+  return last && page.length === MEMBER_PAGE
+    ? [...page, ...(await listGuildMembers(last.user.id))]
+    : page;
+};
+
+/** Everyone in Sanguine's server holding a role, by Discord id. */
+export const getGuildRoleHolderIds = async (
+  roleId: string,
+): Promise<string[]> =>
+  (await listGuildMembers())
+    .filter(member => member.roles.includes(roleId))
+    .map(member => member.user.id);
+
 // A member's name changes rarely, and the public bingo page asks on every view.
 const MEMBER_NAME_TTL_MS = 10 * 60 * 1000;
 

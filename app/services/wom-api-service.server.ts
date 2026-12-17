@@ -10,6 +10,7 @@ import * as process from 'process';
 import { createCachedFetcher } from '~/utils/cached-fetcher';
 import { createLogger } from '~/utils/logger.server';
 import { trackOutbound } from '~/utils/outbound.server';
+import type { IWomAccountGains, IWomRoleChange } from '~/utils/wrapped.server';
 
 const log = createLogger('wom');
 
@@ -41,7 +42,7 @@ const COMPETITION_LIVE_TTL_MS = 5 * 60 * 1000;
 const COMPETITION_SETTLED_TTL_MS = 24 * 60 * 60 * 1000;
 // A competition that ended more than a day ago can't move any more (the final update has
 // landed); only title/metric edits would show, and a day's lag on those is fine.
-const COMPETITION_SETTLE_MS = 24 * 60 * 60 * 1000;
+export const COMPETITION_SETTLE_MS = 24 * 60 * 60 * 1000;
 const GROUP_DETAILS_TTL_MS = 10 * 60 * 1000;
 // Group-level reads sit on page-view paths (profiles, listings) that see a few views an hour:
 // past its TTL a value is still served instantly for this long while a background refetch
@@ -239,6 +240,67 @@ export const getGroupGainsForWindow = async (
     rows,
   });
   return rows;
+};
+
+interface IBulkGainsRow {
+  player: { displayName: string };
+  data: IWomAccountGains['gains'];
+}
+
+/** The Wrapped compile asks nothing without the clan's key: WOM can always tell whose request it is. */
+export const requireWomKey = () => {
+  if (!process.env.WOM_API_KEY) {
+    throw new Error('WOM_API_KEY is not set: not asking Wise Old Man unnamed');
+  }
+};
+
+export const GROUP_ACTIVITY_PAGE = 50;
+
+/** One page of the group's joinings, leavings and role changes, newest first. */
+export const getGroupActivity = async (
+  offset: number,
+): Promise<IWomRoleChange[]> => {
+  requireWomKey();
+  const page = await trackOutbound('wom', 'getGroupActivity', () =>
+    client.groups.getGroupActivity(groupId, {
+      limit: GROUP_ACTIVITY_PAGE,
+      offset,
+    }),
+  );
+  return page.map(({ player, type, role, previousRole, createdAt }) => ({
+    player: player.displayName,
+    type,
+    role,
+    previousRole,
+    at: new Date(createdAt).toISOString(),
+  }));
+};
+
+/**
+ * Every member's delta on every metric between two instants, in the one request WOM asks for
+ * in place of a call per metric. For the Wrapped compile alone: nothing caches it here (the
+ * compile keeps the answer on disk).
+ */
+export const getGroupBulkGains = async (
+  startDate: Date,
+  endDate: Date,
+): Promise<IWomAccountGains[]> => {
+  requireWomKey();
+  const rows = await trackOutbound('wom', 'getGroupBulkGains', () =>
+    client.groups.getRequest<IBulkGainsRow[]>(
+      `/groups/${groupId}/bulk-gained`,
+      { startDate: startDate.toISOString(), endDate: endDate.toISOString() },
+    ),
+  );
+  return rows.map(({ player, data }) => ({
+    displayName: player.displayName,
+    gains: data.map(({ metric, gained, start, end }) => ({
+      metric,
+      gained,
+      start,
+      end,
+    })),
+  }));
 };
 
 /** Drops expired entries, then the oldest beyond the cap, before a new entry goes in. */
