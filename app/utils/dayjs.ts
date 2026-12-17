@@ -1,9 +1,14 @@
 import dayjs from 'dayjs';
+import advancedFormat from 'dayjs/plugin/advancedFormat';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
+import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { useSyncExternalStore } from 'react';
 
 dayjs.extend(utc);
+// "Do": August 19th
+dayjs.extend(advancedFormat);
+dayjs.extend(timezone);
 // Strict parsing of form input against a known format
 dayjs.extend(customParseFormat);
 

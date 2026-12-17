@@ -5,6 +5,7 @@ import type {
   ITempleClogCategories,
   ITempleGroupClog,
   ITempleGroupRecentItem,
+  ITemplePlayerClogItem,
   ITempleRecentItem,
 } from '~/utils/collection-log';
 
@@ -143,6 +144,18 @@ export const getPlayerRecentItems = (
   player: string,
 ): Promise<ITempleRecentItem[]> =>
   playerRecentItemsFetcher(player).catch(() => []);
+
+/**
+ * One player's whole log with the instant each slot was filled. For the Wrapped compile alone,
+ * which keeps the answer on disk: Temple asks that this is not asked for many players, so it
+ * must never sit on a page view.
+ */
+export const getPlayerCollectionLog = (
+  player: string,
+): Promise<ITemplePlayerClogItem[]> =>
+  fetchTempleJson<{ data: { items: ITemplePlayerClogItem[] } }>(
+    `/collection-log/player_collection_log.php?player=${encodeURIComponent(player)}&categories=all&onlyitems=1&dateformat=unix`,
+  ).then(body => body.data.items);
 
 const clogCategoriesFetcher = createCachedFetcher(
   'templeClogCategories',

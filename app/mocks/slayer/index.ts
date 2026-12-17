@@ -35,6 +35,13 @@ export const getSpinCountsByStatus = async (): Promise<
     {},
   );
 
+export const getSpinLogSince = async (since: string) =>
+  MOCK_SPINS.filter(
+    spin =>
+      spin.spunAt >= since ||
+      (spin.completion !== null && spin.completion.completedAt >= since),
+  );
+
 export const getSpinsSince = async (since: string) =>
   MOCK_SPINS.filter(spin => spin.spunAt >= since).map(spin => ({
     discordId: spin.discordId,

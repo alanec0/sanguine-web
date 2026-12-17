@@ -4,6 +4,15 @@
 
 const TITLE_CASE_LOWERCASE_WORDS = new Set(['of', 'the', 'a', 'an']);
 
+// Names whose apostrophe the metric drops
+const METRIC_NAMES: Record<string, string> = {
+  calvarion: "Calvar'ion",
+  kreearra: "Kree'arra",
+  kril_tsutsaroth: "K'ril Tsutsaroth",
+  phosanis_nightmare: "Phosani's Nightmare",
+  vetion: "Vet'ion",
+};
+
 /**
  * "theatre_of_blood_hard_mode" -> "Theatre of Blood Hard Mode";
  * acronym metrics (ehb, ehp) read fully uppercased.
@@ -11,6 +20,7 @@ const TITLE_CASE_LOWERCASE_WORDS = new Set(['of', 'the', 'a', 'an']);
 export const humanizeMetric = (metric: string | null) => {
   if (!metric) return 'Unknown';
   if (['ehb', 'ehp'].includes(metric)) return metric.toUpperCase();
+  if (METRIC_NAMES[metric]) return METRIC_NAMES[metric];
   return metric
     .split('_')
     .map((part, i) => {
@@ -20,6 +30,14 @@ export const humanizeMetric = (metric: string | null) => {
     })
     .join(' ');
 };
+
+/** The bot's "Theatre Of Blood", as the game writes it: "Theatre of Blood". */
+export const gameCase = (name: string) =>
+  name.replace(/(?<= )\w+(?= )/g, word =>
+    TITLE_CASE_LOWERCASE_WORDS.has(word.toLowerCase())
+      ? word.toLowerCase()
+      : word,
+  );
 
 // The transparent clan scythe from /public — the SVG sprite variant bakes in a dark
 // square background, so raster fallbacks use this instead.
@@ -99,6 +117,7 @@ const METRIC_TO_IMAGE_NAME: Record<string, string> = {
   runecrafting: 'Runecraft',
   hunter: 'Hunter',
   construction: 'Construction',
+  sailing: 'Sailing',
 
   // Activities
   clue_scrolls_all: 'Clue scroll',
@@ -246,15 +265,20 @@ export function getFallbackImageUrl(): string {
 
 // Boss display names that need special wiki image filenames
 const BOSS_IMAGE_OVERRIDES: Record<string, string> = {
+  // "Mimic.png" is the casket's 29px inventory icon
+  Mimic: 'The_Mimic.png',
   'Chambers of Xeric': 'Great_Olm.png',
   'Chambers of Xeric: Challenge Mode': 'Great_Olm.png',
   'Chambers of Xeric Challenge Mode': 'Great_Olm.png',
+  'Chambers of Xeric (CM)': 'Great_Olm.png',
   'Theatre of Blood': 'Verzik_Vitur.png',
   'Theatre of Blood: Hard Mode': 'Verzik_Vitur.png',
   'Theatre of Blood Hard Mode': 'Verzik_Vitur.png',
   'Tombs of Amascut': 'Tumeken%27s_Warden_(level-544).png',
   'Tombs of Amascut: Expert Mode': 'Tumeken%27s_Warden_(level-544).png',
   'Tombs of Amascut Expert Mode': 'Tumeken%27s_Warden_(level-544).png',
+  'Tombs of Amascut (Expert Mode)': 'Tumeken%27s_Warden_(level-544).png',
+  "Kree'arra": 'Kree%27arra.png',
   "Phosani's Nightmare": 'The_Nightmare.png',
   'The Gauntlet': 'The_Gauntlet.png',
   'The Corrupted Gauntlet': 'Corrupted_Hunllef.png',
@@ -266,7 +290,6 @@ const BOSS_IMAGE_OVERRIDES: Record<string, string> = {
   'Lunar Chest': 'Eclipse_Moon.png',
   Araxyte: 'Araxyte_(lv_96).png',
   'Abyssal Sire': 'Abyssal_Sire.png',
-  'abyssal sire': 'Abyssal_Sire.png',
   'Phantom Muspah': 'Phantom_Muspah_(ranged).png',
   'Alchemical Hydra': 'Alchemical_Hydra_(serpentine).png',
   'Clue Scroll (Beginner)': 'Reward_casket_(easy)_detail.png',
@@ -277,6 +300,10 @@ const BOSS_IMAGE_OVERRIDES: Record<string, string> = {
   'Clue Scroll (Master)': 'Reward_casket_(master)_detail.png',
   'Thermonuclear Smoke Devil': 'Thermonuclear_smoke_devil.png',
   'Dark Beast': 'Dark_beast.png',
+  'The Royal Titans': 'Branda_the_Fire_Queen.png',
+  'Shellbane Gryphon': 'Shellbane_gryphon.png',
+  'The Fractured Archive': 'The_Fractured_Archive_logo.png',
+  'Fractured Archive': 'The_Fractured_Archive_logo.png',
   Nightmare: 'The_Nightmare.png',
   'Grotesque Guardians': 'Dawn.png',
   Hueycoatl: 'The_Hueycoatl.png',
@@ -287,13 +314,21 @@ const BOSS_IMAGE_OVERRIDES: Record<string, string> = {
   'Tormented Demon': 'Tormented_Demon_(1).png',
 };
 
+// The bot's rows spell one boss under more than one set of capitals ("Theatre Of Blood")
+const BOSS_IMAGE_BY_NAME = new Map(
+  Object.entries(BOSS_IMAGE_OVERRIDES).map(([name, file]) => [
+    name.toLowerCase(),
+    file,
+  ]),
+);
+
 /**
  * Gets the OSRS Wiki image URL for a boss by its display name
  */
 export function getBossImageUrl(bossName: string): string {
   if (bossName === 'Unknown') return SanguineLogo;
 
-  const override = BOSS_IMAGE_OVERRIDES[bossName];
+  const override = BOSS_IMAGE_BY_NAME.get(bossName.toLowerCase());
   if (override) {
     return `https://oldschool.runescape.wiki/images/${override}`;
   }

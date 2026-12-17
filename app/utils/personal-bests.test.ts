@@ -8,6 +8,7 @@ import {
   formatPbTimeDisplay,
   heldByCurrentMembers,
   isDefunctPersonalBest,
+  pbOnTheWay,
   searchPbBoards,
 } from './personal-bests';
 
@@ -521,6 +522,24 @@ describe('heldByCurrentMembers', () => {
 
     expect(best.rank).toBe(1);
     expect(best.totalEntries).toBe(1);
+  });
+});
+
+describe('pbOnTheWay', () => {
+  it('runs a time up in its own fields', () => {
+    expect(pbOnTheWay('14:47.04', 0)).toBe('0:00.00');
+    expect(pbOnTheWay('14:47.04', 0.5)).toBe('7:23.52');
+    expect(pbOnTheWay('6:42', 0.5)).toBe('3:21');
+    expect(pbOnTheWay('0:16.20', 0.999)).toBe('0:16.18');
+  });
+
+  it('stops on the time exactly as it was written', () => {
+    expect(pbOnTheWay('14:47.04', 1)).toBe('14:47.04');
+  });
+
+  it('counts a depth up', () => {
+    expect(pbOnTheWay('Delve 38', 0.5)).toBe('Delve 19');
+    expect(pbOnTheWay('Delve 38', 1)).toBe('Delve 38');
   });
 });
 

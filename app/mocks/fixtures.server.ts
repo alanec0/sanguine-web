@@ -1,4 +1,5 @@
 import { faker } from '@faker-js/faker';
+import { humanizeMetric } from '~/utils/competition-images';
 
 faker.seed(2026);
 
@@ -145,7 +146,7 @@ const buildDrops = (): MockDrop[] => {
       pointsGiven: faker.number.int({ min: 1, max: 100 }),
       type: 'AUTOMATED',
       itemId: hasItem ? faker.number.int({ min: 1, max: 30000 }) : null,
-      bossName: bossName.replace(/_/g, ' '),
+      bossName: humanizeMetric(bossName),
       osrsName: useAlt ? accountName : null,
     };
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -242,9 +243,9 @@ const buildBingoCompetitionDrops = (): MockDrop[] =>
       pointsGiven: faker.number.int({ min: 1, max: 100 }),
       type: 'AUTOMATED',
       itemId: faker.number.int({ min: 1, max: 30000 }),
-      bossName: faker.helpers
-        .arrayElement([...BOSSES, ...RAIDS])
-        .replace(/_/g, ' '),
+      bossName: humanizeMetric(
+        faker.helpers.arrayElement([...BOSSES, ...RAIDS]),
+      ),
       osrsName: null,
     }),
   ).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -870,9 +871,12 @@ const RAID_DISPLAY_NAMES = [
   'Theatre Of Blood Hard Mode',
 ];
 
+// As in the clan, not everyone sends raids in: every other mock member has none.
+const MOCK_RAIDERS = MOCK_USERS.filter((_, index) => index % 2 === 0);
+
 const buildRaidCompletions = (): MockRaidCompletion[] =>
   Array.from({ length: 40 }, () => {
-    const participants = faker.helpers.arrayElements(MOCK_USERS, {
+    const participants = faker.helpers.arrayElements(MOCK_RAIDERS, {
       min: 2,
       max: 5,
     });

@@ -13,6 +13,7 @@
     "prettier": "prettier ./app --write",
     "build:icons": "tsx other/build-icons.ts",
     "prisma:generate": "npx prisma generate",
+    "wrapped:build": "tsx --env-file=.env other/build-wrapped.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -58,6 +59,7 @@
     "@flydotio/dockerfile": "^0.5.2",
     "@react-router/dev": "^7.18.7",
     "@react-router/fs-routes": "^7.18.7",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/compression": "^1.7.5",
     "@types/express": "^4.17.20",
     "@types/fs-extra": "^11.0.4",
@@ -78,6 +80,7 @@
     "prettier": "3.2.5",
     "prettier-plugin-tailwindcss": "^0.5.11",
     "prisma": "^5.10.2",
+    "satori": "^0.65.0",
     "tailwindcss": "^3.4.1",
     "tsx": "^4.7.1",
     "typescript": "^5.1.6",

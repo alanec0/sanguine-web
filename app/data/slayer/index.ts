@@ -39,6 +39,17 @@ export const getSpinCountsByStatus = async (): Promise<
   return Object.fromEntries(rows.map(row => [row.status, row._count._all]));
 };
 
+/** Every task handed out or completed on or after `since` (ISO), whole. */
+export const getSpinLogSince = (since: string) =>
+  prisma.wheelSpins.findMany({
+    where: {
+      OR: [
+        { spunAt: { gte: since } },
+        { completion: { is: { completedAt: { gte: since } } } },
+      ],
+    },
+  });
+
 /**
  * Every task handed out on or after `since` (ISO), with its completion time when it was done.
  * Spins, rerolls, and completions are all a member choosing to use the feature, which is what

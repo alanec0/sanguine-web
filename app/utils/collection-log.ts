@@ -29,6 +29,13 @@ export interface ITempleGroupClog {
   members: ITempleGroupClogMember[];
 }
 
+/** One slot of a player's own log; `date` is unix seconds. */
+export interface ITemplePlayerClogItem {
+  id: number;
+  count: number;
+  date: number;
+}
+
 export interface ITempleRecentItem {
   id: number;
   name: string;

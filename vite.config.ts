@@ -27,6 +27,10 @@ const mockAliases = mockMode
         '~/services/temple-api-service.server',
         './app/mocks/temple-api-service.server.ts',
       ),
+      mockAlias(
+        '~/services/wrapped-upstream.server',
+        './app/mocks/wrapped-upstream.server.ts',
+      ),
       mockAlias('~/data/user', './app/mocks/user/index.ts'),
       mockAlias('~/data/nicknames', './app/mocks/nicknames/index.ts'),
       mockAlias('~/data/points-audit', './app/mocks/points-audit/index.ts'),
@@ -37,6 +41,8 @@ const mockAliases = mockMode
         './app/mocks/raid-completions/index.ts',
       ),
       mockAlias('~/data/personal-bests', './app/mocks/personal-bests/index.ts'),
+      mockAlias('~/data/wrapped', './app/mocks/wrapped/index.ts'),
+      mockAlias('~/data/api-tokens', './app/mocks/api-tokens/index.ts'),
       mockAlias(
         '~/data/monthly-winners',
         './app/mocks/monthly-winners/index.ts',

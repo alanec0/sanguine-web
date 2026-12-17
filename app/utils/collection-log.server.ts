@@ -1,6 +1,6 @@
 import { fetchOSRSItem } from '~/services/osrs-wiki-prices-service.server';
 import type { IClogItemData } from '~/utils/collection-log';
-import { wikiItemIconUrl } from '~/utils/osrs-item';
+import { itemIconUrl } from '~/utils/osrs-item';
 import { toTitleCase } from '~/utils/string-helpers';
 
 /**
@@ -17,7 +17,7 @@ export const resolveClogItemData = async (item: {
     osrsData ?? {
       id: item.id,
       name: toTitleCase(item.name),
-      icon: wikiItemIconUrl(item.name),
+      icon: itemIconUrl(item.id, item.name),
     }
   );
 };

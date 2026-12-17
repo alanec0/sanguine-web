@@ -218,6 +218,39 @@ model Bounties {
   closedAt          String?
 }
 
+// A member's personal token for the clan's HTTP API (the RuneLite plugin's sign-in). Only who
+// holds one is modelled: the digest and the rest are the bot's and are never read here.
+model ApiTokens {
+  id        String @id @default(auto()) @map("_id") @db.ObjectId
+  discordId String
+}
+
+// ---- Sanguine Wrapped (the year in review) ----
+// The only collections this site writes: `npm run wrapped:build` compiles them, the pages read
+// them. Ids are the key itself, so neither needs an index.
+
+// One document per year, id "2026": the period it covers, the clan's own totals, and whether
+// the year is open to the public yet.
+model WrappedYears {
+  id          String  @id @map("_id")
+  from        String
+  to          String
+  generatedAt String
+  published   Boolean
+  payload     Json
+}
+
+// One member's year, id "2026:<discordId>".
+model WrappedMembers {
+  id          String @id @map("_id")
+  year        Int
+  discordId   String
+  generatedAt String
+  payload     Json
+  // The share card, a PNG drawn at compile time.
+  card        Bytes?
+}
+
 model PersonalBests {
   id                    String   @id @default(auto()) @map("_id") @db.ObjectId
   v                     Int?     @map("__v")

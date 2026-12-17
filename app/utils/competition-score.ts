@@ -3,6 +3,7 @@
 // ones counted in hours; an override names the metrics that make up the score.
 
 import { humanizeMetric } from './competition-images';
+import { listOf } from './stats-format';
 
 export interface ICompetitionScoreOverride {
   /** What the total is called on the page, in place of "Score" */
@@ -47,11 +48,6 @@ export const metricsBesideScore = (
       metric =>
         !(override?.metrics.length === 1 && override.metrics[0] === metric),
     );
-
-const listOf = (names: string[]): string =>
-  new Intl.ListFormat('en', { style: 'long', type: 'conjunction' }).format(
-    names,
-  );
 
 /**
  * One line saying what an overridden total is made of and which of the
