@@ -19,7 +19,7 @@ import type { ReactNode } from 'react';
 import dayjs from '~/utils/dayjs';
 import { Box, Flex, Select, Table, Tabs, Text } from '@radix-ui/themes';
 import { Button } from '~/components/button';
-import { requireStaff } from '~/services/auth.server';
+import { ISessionUser, requireBingoAdmin } from '~/services/auth.server';
 import { audit } from '~/services/audit.server';
 import {
   addBingoTeam,
@@ -56,6 +56,11 @@ import {
   getClogItemNames,
 } from '~/services/temple-api-service.server';
 import { dropSources, IDropSource } from '~/utils/bingo-drop-sources';
+import {
+  IBingoAdminPage,
+  isOutsideAdminIntent,
+  outsideAdminPage,
+} from '~/utils/bingo-admin-scope';
 import { adminBingoPath, bingoPath, bingoRef } from '~/utils/bingo-ref';
 import { isOpenBingo, SCREENSHOT_TYPES } from '~/utils/bingo-view';
 import {
@@ -141,9 +146,20 @@ export const shouldRevalidate: ShouldRevalidateFunction = args =>
  * desk: its open bingo, or the form to create one. The server is Sanguine's own
  * unless ?guild= names another the bot is in (where a multi-clan bingo runs).
  */
-export async function loader({ request, params }: LoaderFunctionArgs) {
-  const user = await requireStaff(request);
-  const { slug } = params;
+export async function loader({
+  request,
+  params,
+}: LoaderFunctionArgs): Promise<IBingoAdminPage> {
+  const user = await requireBingoAdmin(request, params.slug);
+  const page = await readPage(request, params.slug, user);
+  return user.isStaff ? page : outsideAdminPage(page);
+}
+
+const readPage = async (
+  request: Request,
+  slug: string | undefined,
+  user: ISessionUser,
+): Promise<IBingoAdminPage> => {
   try {
     const guilds = await getBotGuilds().catch(() => [] as IBotGuild[]);
     const asked = new URL(request.url).searchParams.get('guild');
@@ -156,7 +172,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     }
     // An ended or cancelled bingo has nothing left to manage
     if (named && !isOpenBingo(named.event)) {
-      throw redirect('/admin');
+      throw redirect(user.isStaff ? '/admin' : bingoPath(slug));
     }
     // Another server's open bingo lives at its own address
     const elsewhere =
@@ -179,7 +195,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       await Promise.all([
         getGuildTextChannels(server).catch(() => [] as IGuildTextChannel[]),
         getGuildRoles(server).catch(() => [] as IGuildRole[]),
-        getRoster().catch(() => [] as IPickerMember[]),
+        // The clan's own roster is not read for anyone else
+        user.isStaff ? getRoster().catch(() => [] as IPickerMember[]) : [],
         // The collection log, already cached for a day by its own pages. Without
         // it the editor still takes item names typed by hand.
         Promise.all([getClogCategories(), getClogItemNames()])
@@ -206,7 +223,7 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
       publicPath: bingoPath(
         bingo && server !== HOME_GUILD_ID ? bingo.event.slug : undefined,
       ),
-      apiError: null as string | null,
+      apiError: null,
     };
   } catch (e) {
     if (e instanceof Response) {
@@ -215,19 +232,19 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
     const message =
       e instanceof EventsApiError ? e.message : 'Events API is unreachable';
     return {
-      bingo: null as IAdminBingo | null,
-      channels: [] as IGuildTextChannel[],
-      roles: [] as IGuildRole[],
-      members: [] as IPickerMember[],
-      dropSources: [] as IDropSource[],
-      guilds: [] as IBotGuild[],
+      bingo: null,
+      channels: [],
+      roles: [],
+      members: [],
+      dropSources: [],
+      guilds: [],
       guildId: HOME_GUILD_ID,
       maySetUpServer: false,
       publicPath: bingoPath(),
       apiError: message,
     };
   }
-}
+};
 
 // A named tile the admin left imageless gets the keyword-guessed artwork
 // persisted at save time, as on the tile race board — the Discord bot only
@@ -250,9 +267,12 @@ const parseBoardInput = (formData: FormData): IBingoBoardInput | null => {
 const MALFORMED_BOARD = ['The board payload was malformed.'];
 
 export async function action({ request, params }: ActionFunctionArgs) {
-  const user = await requireStaff(request);
+  const user = await requireBingoAdmin(request, params.slug);
   const formData = await request.formData();
   const intent = String(formData.get('intent'));
+  if (!user.isStaff && !isOutsideAdminIntent(intent)) {
+    return data({ intent, errors: ['Not allowed.'] }, { status: 403 });
+  }
   const teamName = String(formData.get('team') ?? '').trim();
   // Which bingo every intent but `create` acts on
   const ref = bingoRef(params.slug);
@@ -540,7 +560,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         return data({ intent, errors: ['Unknown action'] }, { status: 400 });
     }
   } catch (e) {
-    return eventsApiFailure(e, intent);
+    return eventsApiFailure(e, intent, user.isStaff);
   }
 }
 

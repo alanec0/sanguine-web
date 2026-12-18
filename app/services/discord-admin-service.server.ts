@@ -4,8 +4,8 @@ import { trackOutbound } from '~/utils/outbound.server';
 
 /**
  * Direct Discord REST calls made with the bot token (the same bot user as
- * sanguine-events). Used by the admin portal: staff-role checks at login and
- * channel pickers on the race create form.
+ * sanguine-events). Used by the admin portal: staff-role checks at login, who
+ * administers a bingo's own server, and the channel and role pickers.
  */
 const DISCORD_API_URL = 'https://discord.com/api/v10';
 const DISCORD_TIMEOUT_MS = 8_000;
@@ -104,13 +104,16 @@ const getRawGuildRoles = createCachedFetcher(
   { ttlMs: GUILD_STRUCTURE_TTL_MS },
 );
 
-/** The guild member for a Discord user id, or null when they're not in the server. */
+/** What a member is called in their server: its nickname for them, else their Discord name. */
+export const memberDisplayName = (member: IGuildMember): string | null =>
+  member.nick ?? member.user?.global_name ?? member.user?.username ?? null;
+
+/** The member of a server (Sanguine's by default) for a Discord user id, or null when they're not in it. */
 export const getGuildMember = async (
   discordId: string,
+  guild = HOME_GUILD_ID,
 ): Promise<IGuildMember | null> => {
-  const response = await discordFetch(
-    `/guilds/${guildId}/members/${discordId}`,
-  );
+  const response = await discordFetch(`/guilds/${guild}/members/${discordId}`);
   if (response.status === 404) {
     return null;
   }
@@ -121,6 +124,48 @@ export const getGuildMember = async (
   }
   return (await response.json()) as IGuildMember;
 };
+
+interface IRawGuild {
+  owner_id: string;
+  roles: IRawGuildRole[];
+}
+
+// Asked on every request an outside admin makes. A removed Administrator keeps
+// the page for a minute, and for ten more while Discord cannot be read.
+const ADMINISTRATOR_TTL_MS = 60 * 1000;
+const ADMINISTRATOR_STALE_MS = 10 * 60 * 1000;
+
+const guildAdministratorFetcher = createCachedFetcher(
+  'discordGuildAdministrator',
+  async (key: string): Promise<IGuildMember | null> => {
+    const [guild, discordId] = key.split(':');
+    const member = await getGuildMember(discordId, guild);
+    if (!member) {
+      return null;
+    }
+    const { owner_id: ownerId, roles } = await discordFetchJson<IRawGuild>(
+      `/guilds/${guild}`,
+      'guild',
+    );
+    const permissions = roles
+      .filter(role => role.id === guild || member.roles.includes(role.id))
+      .reduce((held, role) => held | BigInt(role.permissions), 0n);
+    return ownerId === discordId || (permissions & ADMINISTRATOR) !== 0n
+      ? member
+      : null;
+  },
+  { ttlMs: ADMINISTRATOR_TTL_MS, staleOnErrorMs: ADMINISTRATOR_STALE_MS },
+);
+
+/**
+ * The member, when they own that server or hold Administrator in it: whoever the
+ * events bot takes `/bingoadmin` from there. Null for anyone else.
+ */
+export const getGuildAdministrator = (
+  discordId: string,
+  guild: string,
+): Promise<IGuildMember | null> =>
+  guildAdministratorFetcher(`${guild}:${discordId}`);
 
 interface IListedGuildMember {
   roles: string[];
@@ -156,12 +201,7 @@ const memberNameFetcher = createCachedFetcher(
   'discordGuildMemberName',
   async (discordId: string): Promise<string | null> => {
     const member = await getGuildMember(discordId);
-    return (
-      member?.nick ??
-      member?.user?.global_name ??
-      member?.user?.username ??
-      null
-    );
+    return member ? memberDisplayName(member) : null;
   },
   { ttlMs: MEMBER_NAME_TTL_MS },
 );

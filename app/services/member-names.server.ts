@@ -1,5 +1,8 @@
 import { cleanNickname } from '~/services/sanguine-service.server';
-import { getGuildMemberNames } from '~/services/discord-admin-service.server';
+import {
+  getGuildMemberNames,
+  HOME_GUILD_ID,
+} from '~/services/discord-admin-service.server';
 import type { IAdminBingo } from '~/services/events-admin-service.server';
 import { getNicknames } from '~/data/nicknames';
 import { createCachedFetcher } from '~/utils/cached-fetcher';
@@ -77,15 +80,18 @@ export interface IBingoPeople {
 
 /**
  * Who the people in a bingo are. In Sanguine's own bingo everyone is a member
- * and resolves as `getMemberNameMap`. Where teams are Discord roles the players
- * come from several clans, so the in-game name each gave when joining is the
- * name, and anyone without a clan nickname is a guest.
+ * and resolves as `getMemberNameMap`. Where teams are Discord roles, or the
+ * bingo runs in another server, the players come from several clans, so the
+ * in-game name each gave when joining is the name, and anyone without a clan
+ * nickname is a guest.
  */
 export const getBingoPeople = async (
   bingo: IAdminBingo | null,
   discordIds: string[],
 ): Promise<IBingoPeople> => {
-  if (!bingo?.event.rosterFromRoles) {
+  // Names from Sanguine's Discord server are for a bingo that runs in it
+  const inHomeServer = !bingo || bingo.event.guildId === HOME_GUILD_ID;
+  if (inHomeServer && !bingo?.event.rosterFromRoles) {
     return {
       nameByDiscordId: await getMemberNameMap(discordIds),
       guestIds: new Set(),

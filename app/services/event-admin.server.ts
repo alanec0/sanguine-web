@@ -26,11 +26,18 @@ export const getRoster = async (): Promise<IPickerMember[]> => {
 };
 
 // "Already on another team: <@123> (Reapers)" reads as a name in Discord; here the
-// id is looked up so staff see who it is.
-const withMemberNames = async (message: string): Promise<string> => {
+// id is looked up so staff see who it is. The names are the clan's and its
+// Discord server's, so nobody but staff is shown them.
+const withMemberNames = async (
+  message: string,
+  forStaff: boolean,
+): Promise<string> => {
   const ids = mentionedMemberIds(message);
   if (ids.length === 0) {
     return message;
+  }
+  if (!forStaff) {
+    return nameMemberMentions(message, {});
   }
   const names = await getMemberNameMap(ids).catch(
     (): Record<string, string> => ({}),
@@ -43,12 +50,17 @@ const withMemberNames = async (message: string): Promise<string> => {
  * the admin forms render. API rejections keep their status and message;
  * fetch-level failures (timeout, connection refused) never produce a Response,
  * so they surface as a 503 instead of crashing to the error boundary. Anything
- * else is a real bug and is rethrown.
+ * else is a real bug and is rethrown. `forStaff` says whether the reader is
+ * staff: only they see who a member named in the message is.
  */
-export const eventsApiFailure = async (e: unknown, intent: string) => {
+export const eventsApiFailure = async (
+  e: unknown,
+  intent: string,
+  forStaff: boolean,
+) => {
   if (e instanceof EventsApiError) {
     return data(
-      { intent, errors: [await withMemberNames(e.message)] },
+      { intent, errors: [await withMemberNames(e.message, forStaff)] },
       { status: e.status },
     );
   }
