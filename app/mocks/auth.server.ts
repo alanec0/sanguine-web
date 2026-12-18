@@ -3,6 +3,8 @@ import type { ISessionUser } from '../services/auth.server';
 
 // MOCK_MODE stand-in for Discord OAuth: every visitor is a logged-in staff member, and a
 // moderator unless MOCK_EVENT_TEAM=1 (which exercises the moderator-only gate).
+// MOCK_OUTSIDE_ADMIN=1 is someone who is not staff but administers the server of the
+// multi-clan fixture bingo (with MOCK_MULTI_CLAN_BINGO=1): /admin/bingo/clan-clash alone.
 
 // Keep the exported surface in sync with the real module (login.tsx imports this).
 export const NOT_STAFF_MESSAGE = 'not-staff';
@@ -15,9 +17,30 @@ const mockUser: ISessionUser = {
   isModerator: process.env.MOCK_EVENT_TEAM !== '1',
 };
 
-export const requireStaff = async (): Promise<ISessionUser> => mockUser;
+const outsideAdmin = process.env.MOCK_OUTSIDE_ADMIN === '1';
+
+export const requireStaff = async (): Promise<ISessionUser> => {
+  if (outsideAdmin) {
+    throw redirect('/login?denied=1');
+  }
+  return mockUser;
+};
+
+export const requireBingoAdmin = async (
+  _request: Request,
+  slug: string | undefined,
+): Promise<ISessionUser> =>
+  outsideAdmin && slug === 'clan-clash'
+    ? {
+        ...mockUser,
+        username: 'MockClanAdmin',
+        isStaff: false,
+        isModerator: false,
+      }
+    : requireStaff();
 
 export const requireModerator = async (): Promise<ISessionUser> => {
+  await requireStaff();
   if (!mockUser.isModerator) {
     throw redirect('/admin?denied=moderator');
   }
@@ -25,7 +48,7 @@ export const requireModerator = async (): Promise<ISessionUser> => {
 };
 
 export const getSessionUser = async (): Promise<ISessionUser | null> =>
-  mockUser;
+  outsideAdmin ? null : mockUser;
 
 export const beginDiscordLogin = async (): Promise<never> => {
   throw redirect('/admin');

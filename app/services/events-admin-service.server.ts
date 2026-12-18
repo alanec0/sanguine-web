@@ -14,6 +14,7 @@ import type {
   IBingoStanding,
 } from '~/services/bingo-service.server';
 import { HOME_BINGO_REF } from '~/utils/bingo-ref';
+import { createCachedFetcher } from '~/utils/cached-fetcher';
 
 /**
  * Client for the sanguine-events admin API (bearer service token). Every call
@@ -400,6 +401,20 @@ export const getAdminBingo = (
   ref: string = HOME_BINGO_REF,
 ): Promise<IAdminBingo | null> =>
   orNullOn404(adminRequest<IAdminBingo>(bingoUrl(ref), { method: 'GET' }));
+
+const BINGO_GUILD_TTL_MS = 24 * 60 * 60 * 1000;
+
+const bingoGuildFetcher = createCachedFetcher(
+  'bingoGuild',
+  async (slug: string) => (await getAdminBingo(slug))?.event.guildId ?? null,
+  // A bingo never moves server. An unknown slug is asked about again next time:
+  // the bingo may have just been made.
+  { ttlMs: guildId => (guildId ? BINGO_GUILD_TTL_MS : 0) },
+);
+
+/** The Discord server a bingo runs in, by slug; null when there is no such bingo. */
+export const getBingoGuildId = (slug: string): Promise<string | null> =>
+  bingoGuildFetcher(slug);
 
 /** Every bingo, newest first, with the server each runs in. */
 export const getAdminBingos = (): Promise<IAdminBingoEvent[]> =>

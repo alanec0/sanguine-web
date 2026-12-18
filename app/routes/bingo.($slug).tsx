@@ -253,7 +253,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
     (error: unknown) => ({ error }),
   );
   if ('error' in read) {
-    return eventsApiFailure(read.error, intent);
+    return eventsApiFailure(read.error, intent, false);
   }
   const { bingo } = read;
   const discordId = bingo
@@ -306,7 +306,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
         504,
       );
     }
-    return eventsApiFailure(e, intent);
+    return eventsApiFailure(e, intent, false);
   }
 }
 

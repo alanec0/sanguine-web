@@ -33,6 +33,19 @@ export interface IParticipantLink {
   eventId: string;
 }
 
+const readCookie = async (
+  request: Request,
+): Promise<Partial<IParticipantLink>> => {
+  const value: unknown = await cookie.parse(request.headers.get('Cookie'));
+  if (typeof value !== 'object' || value === null) {
+    return {};
+  }
+  const { discordId, eventId } = value as Partial<IParticipantLink>;
+  return typeof discordId === 'string' && DISCORD_ID.test(discordId)
+    ? { discordId, eventId }
+    : {};
+};
+
 /**
  * The visitor's Discord id on this bingo's pages, or null when they have not
  * come through either door. Someone who came by personal link is known only on
@@ -43,16 +56,22 @@ export const getParticipantId = async (
   request: Request,
   eventId: string,
 ): Promise<string | null> => {
-  const value: unknown = await cookie.parse(request.headers.get('Cookie'));
-  if (typeof value !== 'object' || value === null) {
-    return null;
-  }
-  const { discordId, eventId: issuedFor } = value as Partial<IParticipantLink>;
-  return typeof discordId === 'string' &&
-    DISCORD_ID.test(discordId) &&
-    (issuedFor === undefined || issuedFor === eventId)
+  const { discordId, eventId: issuedFor } = await readCookie(request);
+  return discordId && (issuedFor === undefined || issuedFor === eventId)
     ? discordId
     : null;
+};
+
+/**
+ * The visitor's Discord id when they came through Sign in with Discord. A
+ * personal link does not count: it can be passed on, so nothing beyond
+ * submitting drops rests on one.
+ */
+export const getDiscordSignedInId = async (
+  request: Request,
+): Promise<string | null> => {
+  const { discordId, eventId: issuedFor } = await readCookie(request);
+  return discordId && issuedFor === undefined ? discordId : null;
 };
 
 /**

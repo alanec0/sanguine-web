@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useFetcher } from 'react-router';
+import { useFetcher, useParams } from 'react-router';
 import { Text } from '@radix-ui/themes';
 import { Input } from '~/components/input';
 import type { ITileImageOption } from '~/utils/tile-image-catalog';
@@ -23,15 +23,21 @@ const labelFromUrl = (url: string): string => {
 
 /**
  * Typeahead single-select over OSRS artwork (bosses/activities + any item),
- * backed by the staff-only /admin/image-search resource route. The selection
+ * backed by the /admin/image-search resource route. The selection
  * shows as a thumbnail chip with a clear button; the chosen URL reaches the
  * form via the parent's tile state, not a hidden input of its own.
  */
-export function TileImagePicker({ value, onChange, id }: ITileImagePickerProps) {
+export function TileImagePicker({
+  value,
+  onChange,
+  id,
+}: ITileImagePickerProps) {
   const fetcher = useFetcher<{ results: ITileImageOption[] }>();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  // On a bingo's admin page, the bingo whose admins may search
+  const { slug } = useParams();
 
   const trimmed = query.trim();
   useEffect(() => {
@@ -39,14 +45,16 @@ export function TileImagePicker({ value, onChange, id }: ITileImagePickerProps) 
       return;
     }
     debounceRef.current = setTimeout(() => {
-      fetcher.load(`/admin/image-search?q=${encodeURIComponent(trimmed)}`);
+      fetcher.load(
+        `/admin/image-search?${new URLSearchParams({ q: trimmed, ...(slug ? { bingo: slug } : {}) })}`,
+      );
     }, DEBOUNCE_MS);
     return () => clearTimeout(debounceRef.current);
     // fetcher identity changes across loads; keying the effect on it would re-fire endlessly
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trimmed]);
 
-  const suggestions = trimmed.length < 2 ? [] : (fetcher.data?.results ?? []);
+  const suggestions = trimmed.length < 2 ? [] : fetcher.data?.results ?? [];
   const searching = trimmed.length >= 2 && fetcher.state !== 'idle';
 
   const pick = (option: ITileImageOption) => {

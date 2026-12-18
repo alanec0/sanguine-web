@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
 import {
   allowUpload,
+  getDiscordSignedInId,
   getParticipantId,
   participantCookie,
   verifyParticipantLink,
@@ -53,6 +54,16 @@ describe('the participant cookie', () => {
     const request = requestWith(await participantCookie(MEMBER));
     expect(await getParticipantId(request, 'event-1')).toBe(MEMBER);
     expect(await getParticipantId(request, 'event-2')).toBe(MEMBER);
+  });
+
+  it('counts as signed in with Discord only when it came from there', async () => {
+    const signedIn = requestWith(await participantCookie(MEMBER));
+    const linked = requestWith(await participantCookie(MEMBER, 'event-1'));
+    expect(await getDiscordSignedInId(signedIn)).toBe(MEMBER);
+    expect(await getDiscordSignedInId(linked)).toBeNull();
+    expect(
+      await getDiscordSignedInId(new Request('http://localhost/bingo')),
+    ).toBeNull();
   });
 
   it('is nobody without one', async () => {

@@ -14,6 +14,7 @@ export const audit = (
     | 'auth.login'
     | 'auth.login_failed'
     | 'auth.denied'
+    | 'auth.check_failed'
     | 'auth.stale_session'
     | 'auth.logout'
     | 'admin.action'

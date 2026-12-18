@@ -6,10 +6,25 @@ import {
 } from 'react-router';
 import { Authenticator } from 'remix-auth';
 import { OAuth2Strategy } from 'remix-auth-oauth2';
-import { getGuildMember } from '~/services/discord-admin-service.server';
+import {
+  getGuildAdministrator,
+  getGuildMember,
+  HOME_GUILD_ID,
+  IGuildMember,
+  memberDisplayName,
+} from '~/services/discord-admin-service.server';
 import { audit } from '~/services/audit.server';
-import { participantCookie } from '~/services/participant.server';
-import { bingoReturnPath } from '~/utils/bingo-ref';
+import { getBingoGuildId } from '~/services/events-admin-service.server';
+import {
+  clearedParticipantCookie,
+  getDiscordSignedInId,
+  participantCookie,
+} from '~/services/participant.server';
+import {
+  adminBingoPath,
+  adminBingoSlug,
+  bingoReturnPath,
+} from '~/utils/bingo-ref';
 
 /**
  * Discord OAuth for the admin portal. Anyone can complete Discord's side of the
@@ -209,12 +224,33 @@ export const beginDiscordLogin = async (request: Request): Promise<never> => {
   throw redirect('/login');
 };
 
+/** The member, when they may manage that bingo without being staff; else null. */
+const getBingoAdministrator = async (
+  discordId: string,
+  slug: string,
+): Promise<IGuildMember | null> => {
+  try {
+    const guildId = await getBingoGuildId(slug);
+    // With no home server set, Sanguine's own bingo could not be told apart
+    return HOME_GUILD_ID && guildId && guildId !== HOME_GUILD_ID
+      ? await getGuildAdministrator(discordId, guildId)
+      : null;
+  } catch (error) {
+    audit('auth.check_failed', {
+      discordId,
+      bingo: slug,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+};
+
 /**
  * Finishes the dance on the callback. Whoever completes it is signed in as a
  * bingo participant. Staff also get a session and land on /admin, or back on the
- * bingo page they started from. Anyone else gets no session: they return to that
- * bingo page, or to /login with NOT_STAFF_MESSAGE flashed if they were after the
- * portal.
+ * page they started from. Anyone else gets no session: they return to the bingo
+ * page they started from, or to the bingo admin page requireBingoAdmin lets them
+ * manage, or to /login with NOT_STAFF_MESSAGE flashed.
  */
 export const completeDiscordLogin = async (
   request: Request,
@@ -231,7 +267,14 @@ export const completeDiscordLogin = async (
       'Set-Cookie',
       await returnToCookie.serialize('', { maxAge: 0 }),
     );
-    if (!user.isStaff && !returnTo) {
+    const adminSlug = returnTo ? adminBingoSlug(returnTo) : null;
+    // A bingo page takes anyone; a bingo's admin page, its own server's admins
+    const mayLand =
+      user.isStaff ||
+      (adminSlug
+        ? !!(await getBingoAdministrator(user.discordId, adminSlug))
+        : !!returnTo);
+    if (!mayLand) {
       throw new Error(NOT_STAFF_MESSAGE);
     }
     if (user.isStaff) {
@@ -265,18 +308,22 @@ export const consumeLoginError = async (
   return { authError, setCookie: await sessionStorage.commitSession(session) };
 };
 
-/** Clears the session and redirects. */
+/**
+ * Clears the session, and the Discord sign-in a bingo's admin page goes by, and
+ * redirects.
+ */
 export const logout = async (
   request: Request,
   redirectTo: string,
-): Promise<Response> =>
-  redirect(redirectTo, {
-    headers: {
-      'Set-Cookie': await sessionStorage.destroySession(
-        await getSession(request),
-      ),
-    },
-  });
+): Promise<Response> => {
+  const headers = new Headers();
+  headers.append(
+    'Set-Cookie',
+    await sessionStorage.destroySession(await getSession(request)),
+  );
+  headers.append('Set-Cookie', await clearedParticipantCookie());
+  return redirect(redirectTo, { headers });
+};
 
 export const getSessionUser = async (
   request: Request,
@@ -305,6 +352,44 @@ export const requireStaff = async (request: Request): Promise<ISessionUser> => {
     throw redirect('/login?denied=1');
   }
   return user;
+};
+
+/**
+ * Who may manage a bingo: staff, or for a bingo in another server an
+ * Administrator of that server signed in with Discord (whoever the events bot
+ * takes `/bingoadmin` from there). Those hold no session: Discord is asked on
+ * every request, for that one bingo. With no slug this is requireStaff.
+ */
+export const requireBingoAdmin = async (
+  request: Request,
+  slug: string | undefined,
+): Promise<ISessionUser> => {
+  const user = await getSessionUser(request);
+  if (user?.isStaff || !slug) {
+    return requireStaff(request);
+  }
+  const discordId = await getDiscordSignedInId(request);
+  const member = discordId && (await getBingoAdministrator(discordId, slug));
+  if (!discordId || !member) {
+    if (discordId) {
+      audit('auth.denied', {
+        discordId,
+        path: new URL(request.url).pathname,
+      });
+    }
+    // The callback is where a refusal is told; staff whose session ran out
+    // just land back here
+    throw redirect(
+      `/login?returnTo=${encodeURIComponent(adminBingoPath(slug))}`,
+    );
+  }
+  return {
+    discordId,
+    username: memberDisplayName(member) ?? discordId,
+    avatarUrl: null,
+    isStaff: false,
+    isModerator: false,
+  };
 };
 
 /**

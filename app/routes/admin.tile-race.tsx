@@ -328,7 +328,7 @@ export async function action({ request }: ActionFunctionArgs) {
         return data({ intent, errors: ['Unknown action'] }, { status: 400 });
     }
   } catch (e) {
-    return eventsApiFailure(e, intent);
+    return eventsApiFailure(e, intent, true);
   }
 }
 

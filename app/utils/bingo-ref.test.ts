@@ -23,9 +23,12 @@ describe('bingo addresses', () => {
 });
 
 describe('bingoReturnPath', () => {
-  it('lets a sign-in return to a bingo page', () => {
+  it("lets a sign-in return to a bingo page, or to one bingo's admin page", () => {
     expect(bingoReturnPath('/bingo')).toBe('/bingo');
     expect(bingoReturnPath('/bingo/clan-clash')).toBe('/bingo/clan-clash');
+    expect(bingoReturnPath('/admin/bingo/clan-clash')).toBe(
+      '/admin/bingo/clan-clash',
+    );
   });
 
   it('refuses anywhere else, including other sites dressed as a path', () => {
@@ -35,6 +38,9 @@ describe('bingoReturnPath', () => {
       '/bingo/../admin',
       '/bingo/clan-clash/link',
       '/admin',
+      '/admin/bingo',
+      '/admin/tile-race',
+      '/admin/bingo/clan-clash/board',
       '/bingo?next=https://evil.example',
       '',
       null,
