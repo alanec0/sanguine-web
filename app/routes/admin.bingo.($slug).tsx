@@ -1078,7 +1078,9 @@ function BingoDashboard({
         )}
       </Text>
 
-      <Tabs.Root value={tab} onValueChange={openTab}>
+      {/* Manual: a click also focuses the tab, and activating on focus would
+          navigate to the same address a second time, which is a reload */}
+      <Tabs.Root value={tab} onValueChange={openTab} activationMode="manual">
         <Tabs.List
           size="2"
           className="mb-5 flex-wrap border-b border-gray-700 shadow-none"
