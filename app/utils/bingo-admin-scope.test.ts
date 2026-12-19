@@ -51,7 +51,13 @@ describe('outsideAdminPage', () => {
 
 describe('isOutsideAdminIntent', () => {
   it('takes what acts on the bingo in the address', () => {
-    for (const intent of ['updateboard', 'addteam', 'updatesettings', 'end']) {
+    for (const intent of [
+      'updateboard',
+      'addteam',
+      'teamchannels',
+      'updatesettings',
+      'end',
+    ]) {
       expect(isOutsideAdminIntent(intent)).toBe(true);
     }
   });

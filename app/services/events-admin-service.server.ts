@@ -546,6 +546,23 @@ export const addBingoTeam = (
     { actingUserId, body: team },
   );
 
+/** A team's category and the channels in it; `created` marks what was just made. */
+export interface ITeamChannels {
+  name: string;
+  channels: { name: string; id: string; created: boolean }[];
+}
+
+/**
+ * Gives every team of a bingo whose teams are Discord roles its private
+ * category and channels. Safe to repeat: only what a team lacks is made.
+ */
+export const setUpBingoTeamChannels = (ref: string, actingUserId: string) =>
+  adminRequest<{ teams: ITeamChannels[] }>(bingoUrl(ref, '/team-channels'), {
+    method: 'PUT',
+    actingUserId,
+    timeoutMs: SERVER_SETUP_TIMEOUT_MS,
+  });
+
 export const updateBingoTeam = (
   ref: string,
   name: string,

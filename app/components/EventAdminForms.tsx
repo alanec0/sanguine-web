@@ -490,7 +490,7 @@ export function AddTeamForm({
   roleRequired?: boolean;
   /**
    * The roster is whoever holds the team's role: there is nobody to pick, and
-   * with no role chosen the events service makes one, plus a team channel
+   * with no role chosen the events service makes one, plus the team's channels
    */
   fromRoles?: boolean;
 }) {
@@ -535,7 +535,7 @@ export function AddTeamForm({
             roles={roles}
             required={roleRequired && !fromRoles}
             noneLabel={
-              fromRoles ? 'Make a new role and team channel' : undefined
+              fromRoles ? 'Make a new role and team channels' : undefined
             }
           />
           {fromRoles && (
