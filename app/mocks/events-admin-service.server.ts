@@ -176,6 +176,16 @@ export const submitBingoDrop = (
 ) => ok({ submitted: true, team: 'Mock Team', tile: `#${tile}` });
 export const addBingoTeam = () =>
   ok({ teamId: 'mock-team', name: 'Mock Team', roleId: null });
+export const setUpBingoTeamChannels = () =>
+  ok({
+    teams: mockAdminBingo.standings.map((standing, i) => ({
+      name: standing.name,
+      // The first team already had everything
+      channels: [standing.name, 'team-chat', 'planning', 'groups', 'Voice'].map(
+        (name, j) => ({ name, id: `2300000000000000${i}${j}`, created: i > 0 }),
+      ),
+    })),
+  });
 export const updateBingoTeam = (
   _ref: string,
   name: string,

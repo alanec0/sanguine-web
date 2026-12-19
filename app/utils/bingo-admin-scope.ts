@@ -60,6 +60,7 @@ const OUTSIDE_ADMIN_INTENTS = [
   'addteam',
   'editteam',
   'removeteam',
+  'teamchannels',
   'teamlook',
   'clearteamcolor',
   'removeteamicon',

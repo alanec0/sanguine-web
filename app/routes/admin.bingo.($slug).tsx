@@ -30,6 +30,7 @@ import {
   getAdminBingo,
   getAdminBingos,
   getAdminCapabilities,
+  setUpBingoTeamChannels,
   setUpEventServer,
   IAdminBingo,
   removeBingoTeam,
@@ -204,7 +205,7 @@ const readPage = async (
           .catch(() => [] as IDropSource[]),
         // Setting a server up is for whoever the events service names, not for
         // staff at large; asked only where there is a server to set up
-        !bingo && server !== HOME_GUILD_ID
+        user.isStaff && server !== HOME_GUILD_ID
           ? getAdminCapabilities(user.discordId)
               .then(capabilities => capabilities.serverSetup)
               .catch(() => false)
@@ -433,6 +434,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
       case 'removeteam':
         await removeBingoTeam(ref, teamName, user.discordId);
         return { intent, errors: null };
+      case 'teamchannels': {
+        const { teams } = await setUpBingoTeamChannels(ref, user.discordId);
+        return { intent, errors: null, teams };
+      }
       case 'teamlook': {
         const { color, icon, errors } = parseTeamLook(formData);
         if (errors.length > 0) {
@@ -595,6 +600,7 @@ export default function AdminBingo() {
       roles={roles}
       members={members}
       serverName={guilds.find(guild => guild.id === guildId)?.name ?? null}
+      maySetUpServer={maySetUpServer}
       publicPath={publicPath}
     />
   ) : (
@@ -770,12 +776,13 @@ function ServerSetup({
   const state = (created: boolean) => (created ? 'created' : 'already there');
 
   return (
-    <Box className="mb-8">
+    <Box>
       <SectionHeading title="Server setup" summary={serverName} />
       <Text as="p" size="3" className="mt-2 text-gray-400">
         Gets this server ready for a bingo between clans: newcomers see only
-        #welcome, the shared channels and the Staff role are made, and anything
-        already there is left as it is. Safe to run again.
+        #welcome, and the Staff role and the shared channels are made, each
+        under its category. A channel already there is kept as it is and moved
+        under its category. Safe to run again.
       </Text>
       <Form
         method="post"
@@ -814,6 +821,52 @@ function ServerSetup({
   );
 }
 
+/**
+ * Gives every team its private category of channels in the bingo's server: for
+ * a team added with a role of its own, or before teams had them.
+ */
+function TeamChannels() {
+  const actionData = useActionData<typeof action>();
+  const pending = usePendingIntent() === 'teamchannels';
+  const mine = actionData?.intent === 'teamchannels' ? actionData : null;
+  const teams = mine && 'teams' in mine ? mine.teams : null;
+
+  return (
+    <Box mt="6" className="max-w-xl">
+      <Text as="p" size="4" className="text-osrs-orange">
+        Team channels
+      </Text>
+      <Text as="p" size="3" className="mt-1 text-gray-400">
+        A team has a private category in Discord with #team-chat, #planning,
+        #groups and a voice channel. A team added without a role gets them by
+        itself. This makes whatever a team is missing and leaves the rest alone.
+      </Text>
+      <Form method="post" className="mt-3">
+        <input type="hidden" name="intent" value="teamchannels" />
+        <Button type="submit" loading={pending}>
+          Make team channels
+        </Button>
+      </Form>
+      {mine?.errors && <ActionErrors errors={mine.errors} />}
+      {teams && (
+        <Text as="p" size="3" className="mt-3 text-gray-300">
+          {teams
+            .map(team => {
+              const made = team.channels
+                .filter(channel => channel.created)
+                .map(channel => channel.name);
+              return `${team.name}: ${
+                made.length > 0 ? `made ${made.join(', ')}` : 'nothing missing'
+              }`;
+            })
+            .join('. ')}
+          .
+        </Text>
+      )}
+    </Box>
+  );
+}
+
 function CreateBingoForm({
   channels,
   roles,
@@ -843,7 +896,9 @@ function CreateBingoForm({
   return (
     <Box>
       {maySetUpServer && serverName && (
-        <ServerSetup guildId={guildId} serverName={serverName} />
+        <Box className="mb-8">
+          <ServerSetup guildId={guildId} serverName={serverName} />
+        </Box>
       )}
       <SectionHeading
         title="New bingo"
@@ -976,6 +1031,7 @@ function BingoDashboard({
   roles,
   members,
   serverName,
+  maySetUpServer,
   publicPath,
 }: {
   bingo: IAdminBingo;
@@ -984,6 +1040,7 @@ function BingoDashboard({
   members: IPickerMember[];
   /** The Discord server it runs in, when the bot could say */
   serverName: string | null;
+  maySetUpServer: boolean;
   publicPath: string;
 }) {
   const actionData = useActionData<typeof action>();
@@ -1143,6 +1200,7 @@ function BingoDashboard({
             fromRoles={event.rosterFromRoles}
             errors={errorsOf('addteam')}
           />
+          {event.rosterFromRoles && standings.length > 0 && <TeamChannels />}
         </Tabs.Content>
 
         <Tabs.Content value="board" forceMount className={tabContentClass}>
@@ -1190,6 +1248,9 @@ function BingoDashboard({
               />
               <SavedNote show={saved('updatesettings')} />
             </Box>
+            {maySetUpServer && serverName && (
+              <ServerSetup guildId={event.guildId} serverName={serverName} />
+            )}
             <DangerZone
               noun="bingo"
               pendingSubmissions={pending}
