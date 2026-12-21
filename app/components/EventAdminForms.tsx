@@ -304,7 +304,8 @@ export function EndDateTimeField(
  * action leaves channels untouched when they aren't submitted. A draft whose
  * public page announces its start also gets a "Starts" field (`plannedStart`).
  * An event that can start and end by itself gets a tick box for each
- * (`autoStart`, `autoEnd`).
+ * (`autoStart`, `autoEnd`), and a bingo whose approver role this visitor may
+ * choose gets its picker (`approverRole`).
  */
 export function EventSettingsForm({
   endDate,
@@ -315,6 +316,7 @@ export function EventSettingsForm({
   submissionsChannelId,
   autoStart,
   autoEnd,
+  approverRole,
   errors,
 }: {
   /** The end to show in the field; omit when the event has no real one yet */
@@ -332,6 +334,16 @@ export function EventSettingsForm({
   /** Whether it starts / ends by itself. Omit either to leave its box out. */
   autoStart?: boolean;
   autoEnd?: boolean;
+  /**
+   * The role that approves drops besides staff, null for none, among the
+   * server's roles. `managesBingo`: in a server other than Sanguine's its
+   * holders manage the bingo on this site too.
+   */
+  approverRole?: {
+    roles: IGuildRole[];
+    roleId: string | null;
+    managesBingo: boolean;
+  };
   errors?: string[] | null;
 }) {
   const pendingIntent = usePendingIntent();
@@ -393,6 +405,30 @@ export function EventSettingsForm({
                 submissionsChannelId={submissionsChannelId}
               />
             </Flex>
+          </>
+        )}
+        {approverRole && approverRole.roles.length > 0 && (
+          <>
+            <SectionHeading title="Approvers" />
+            <Flex>
+              <div className={fieldClass}>
+                <Label className="text-lg" htmlFor="settingsApproverRole">
+                  Approver role
+                </Label>
+                <RoleSelect
+                  id="settingsApproverRole"
+                  name="approverRoleId"
+                  roles={approverRole.roles}
+                  defaultValue={approverRole.roleId ?? undefined}
+                  noneLabel="Staff only"
+                />
+              </div>
+            </Flex>
+            <Text as="p" size="2" className="max-w-3xl text-gray-500">
+              {approverRole.managesBingo
+                ? "Whoever holds it may approve and reject drops in Discord, and manage this bingo on this page after signing in with Discord. The server's Administrators always can."
+                : 'Whoever holds it may approve and reject drops, besides staff.'}
+            </Text>
           </>
         )}
         <Button

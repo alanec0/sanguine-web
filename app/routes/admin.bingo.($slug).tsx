@@ -220,6 +220,8 @@ const readPage = async (
       guilds,
       guildId: server,
       maySetUpServer,
+      mayPickApprovers: user.isStaff,
+      approversManageBingo: server !== HOME_GUILD_ID,
       // Sanguine's own bingo is the one at /bingo while it is open
       publicPath: bingoPath(
         bingo && server !== HOME_GUILD_ID ? bingo.event.slug : undefined,
@@ -241,6 +243,8 @@ const readPage = async (
       guilds: [],
       guildId: HOME_GUILD_ID,
       maySetUpServer: false,
+      mayPickApprovers: false,
+      approversManageBingo: false,
       publicPath: bingoPath(),
       apiError: message,
     };
@@ -490,6 +494,7 @@ export async function action({ request, params }: ActionFunctionArgs) {
           formData.get('announcementsChannelId') ?? '',
         );
         const submissions = formData.get('submissionsChannelId');
+        const approvers = formData.get('approverRoleId');
         const autoStart = parseOnOff(formData.getAll('autoStart'));
         const autoEnd = parseOnOff(formData.getAll('autoEnd'));
         const settings = {
@@ -501,6 +506,10 @@ export async function action({ request, params }: ActionFunctionArgs) {
           // "None" posts no id, which clears it
           ...(submissions !== null
             ? { submissionsChannelId: parseRoleId(submissions) }
+            : {}),
+          // Likewise "Staff only". Who the approvers are is for staff to say.
+          ...(user.isStaff && approvers !== null
+            ? { approverRoleId: parseRoleId(approvers) }
             : {}),
           // Sent only when the box was changed, like the dates
           ...(autoStart !== undefined ? { autoStart } : {}),
@@ -578,6 +587,8 @@ export default function AdminBingo() {
     guilds,
     guildId,
     maySetUpServer,
+    mayPickApprovers,
+    approversManageBingo,
     publicPath,
     apiError,
   } = useLoaderData<typeof loader>();
@@ -601,6 +612,15 @@ export default function AdminBingo() {
       members={members}
       serverName={guilds.find(guild => guild.id === guildId)?.name ?? null}
       maySetUpServer={maySetUpServer}
+      approverRole={
+        mayPickApprovers
+          ? {
+              roles,
+              roleId: bingo.event.approverRoleId,
+              managesBingo: approversManageBingo,
+            }
+          : undefined
+      }
       publicPath={publicPath}
     />
   ) : (
@@ -950,7 +970,7 @@ function CreateBingoForm({
         <Text size="3" className="text-gray-500">
           For a bingo between clans: each team is a role in the server, players
           join from a panel the bot posts, and the approver role lets people
-          from every clan approve drops.
+          from every clan approve drops and manage the bingo on this site.
         </Text>
         <SubsectionHeading title="Board" />
         <div className={fieldClass}>
@@ -1032,6 +1052,7 @@ function BingoDashboard({
   members,
   serverName,
   maySetUpServer,
+  approverRole,
   publicPath,
 }: {
   bingo: IAdminBingo;
@@ -1041,6 +1062,8 @@ function BingoDashboard({
   /** The Discord server it runs in, when the bot could say */
   serverName: string | null;
   maySetUpServer: boolean;
+  /** The settings form's approver role picker, for those who may choose it */
+  approverRole: Parameters<typeof EventSettingsForm>[0]['approverRole'];
   publicPath: string;
 }) {
   const actionData = useActionData<typeof action>();
@@ -1244,6 +1267,7 @@ function BingoDashboard({
                 }
                 autoStart={draft ? !!event.autoStart : undefined}
                 autoEnd={!!event.autoEnd}
+                approverRole={approverRole}
                 errors={errorsOf('updatesettings')}
               />
               <SavedNote show={saved('updatesettings')} />

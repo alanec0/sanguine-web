@@ -402,19 +402,28 @@ export const getAdminBingo = (
 ): Promise<IAdminBingo | null> =>
   orNullOn404(adminRequest<IAdminBingo>(bingoUrl(ref), { method: 'GET' }));
 
-const BINGO_GUILD_TTL_MS = 24 * 60 * 60 * 1000;
+/** What decides who may manage a bingo that runs in another server. */
+export type IBingoAccess = Pick<IAdminBingoEvent, 'guildId' | 'approverRoleId'>;
 
-const bingoGuildFetcher = createCachedFetcher(
-  'bingoGuild',
-  async (slug: string) => (await getAdminBingo(slug))?.event.guildId ?? null,
-  // A bingo never moves server. An unknown slug is asked about again next time:
-  // the bingo may have just been made.
-  { ttlMs: guildId => (guildId ? BINGO_GUILD_TTL_MS : 0) },
+// The approver role can be changed, and whoever lost it should lose the page
+const BINGO_ACCESS_TTL_MS = 60 * 1000;
+
+const bingoAccessFetcher = createCachedFetcher(
+  'bingoAccess',
+  async (slug: string): Promise<IBingoAccess | null> => {
+    const event = (await getAdminBingo(slug))?.event;
+    return event
+      ? { guildId: event.guildId, approverRoleId: event.approverRoleId }
+      : null;
+  },
+  // An unknown slug is asked about again next time: the bingo may have just
+  // been made.
+  { ttlMs: access => (access ? BINGO_ACCESS_TTL_MS : 0) },
 );
 
-/** The Discord server a bingo runs in, by slug; null when there is no such bingo. */
-export const getBingoGuildId = (slug: string): Promise<string | null> =>
-  bingoGuildFetcher(slug);
+/** A bingo's server and approver role, by slug; null when there is no such bingo. */
+export const getBingoAccess = (slug: string): Promise<IBingoAccess | null> =>
+  bingoAccessFetcher(slug);
 
 /** Every bingo, newest first, with the server each runs in. */
 export const getAdminBingos = (): Promise<IAdminBingoEvent[]> =>
@@ -492,6 +501,8 @@ export const updateBingoSettings = (
     boardRevealed?: boolean;
     /** null stops the posts of submitted drops */
     submissionsChannelId?: string | null;
+    /** null leaves approving, and the page, to staff and the server's admins */
+    approverRoleId?: string | null;
     /** Start at the planned start (drafts) / end at the end by itself */
     autoStart?: boolean;
     autoEnd?: boolean;
