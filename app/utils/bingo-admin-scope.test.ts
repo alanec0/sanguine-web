@@ -22,6 +22,8 @@ const staffPage: IBingoAdminPage = {
   ],
   guildId: CLAN_SERVER,
   maySetUpServer: true,
+  mayPickApprovers: true,
+  approversManageBingo: true,
   publicPath: '/bingo/clan-clash',
   apiError: null,
 };
@@ -33,6 +35,7 @@ describe('outsideAdminPage', () => {
       members: [],
       guilds: [{ id: CLAN_SERVER, name: 'Clan Clash' }],
       maySetUpServer: false,
+      mayPickApprovers: false,
     });
   });
 

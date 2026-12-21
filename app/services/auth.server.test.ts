@@ -1,12 +1,31 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getGuildAdministrator } from '~/services/discord-admin-service.server';
-import { getBingoGuildId } from '~/services/events-admin-service.server';
+import { getGuildManager } from '~/services/discord-admin-service.server';
+import {
+  getAdminBingos,
+  getBingoAccess,
+} from '~/services/events-admin-service.server';
 import {
   participantCookie,
   type IParticipantLink,
 } from '~/services/participant.server';
 import { audit } from '~/services/audit.server';
-import { logout, requireBingoAdmin, sessionStorage } from './auth.server';
+import {
+  completeDiscordLogin,
+  logout,
+  requireBingoAdmin,
+  sessionStorage,
+} from './auth.server';
+
+// Discord's side of the sign-in, which these tests take as done
+const authenticate = vi.hoisted(() => vi.fn());
+vi.mock('remix-auth', () => ({
+  Authenticator: class {
+    authenticate = authenticate;
+    use() {
+      return this;
+    }
+  },
+}));
 
 vi.mock('~/services/discord-admin-service.server', async importOriginal => ({
   ...(await importOriginal<
@@ -14,10 +33,11 @@ vi.mock('~/services/discord-admin-service.server', async importOriginal => ({
   >()),
   HOME_GUILD_ID: 'home',
   getGuildMember: vi.fn(),
-  getGuildAdministrator: vi.fn(),
+  getGuildManager: vi.fn(),
 }));
 vi.mock('~/services/events-admin-service.server', () => ({
-  getBingoGuildId: vi.fn(),
+  getAdminBingos: vi.fn(),
+  getBingoAccess: vi.fn(),
 }));
 vi.mock('~/services/audit.server', () => ({ audit: vi.fn() }));
 
@@ -66,16 +86,18 @@ const sentTo = (request: Request, slug: string | undefined) =>
 
 const LOGIN = '/login?returnTo=%2Fadmin%2Fbingo%2Fclan-clash';
 
-describe('requireBingoAdmin', () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    vi.mocked(getBingoGuildId).mockResolvedValue('clan-server');
-    vi.mocked(getGuildAdministrator).mockResolvedValue({
-      roles: [],
-      nick: 'Clan Admin',
-    });
-  });
+const CLAN_CLASH = { guildId: 'clan-server', approverRoleId: 'staff-role' };
 
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.mocked(getBingoAccess).mockResolvedValue(CLAN_CLASH);
+  vi.mocked(getGuildManager).mockResolvedValue({
+    roles: [],
+    nick: 'Clan Admin',
+  });
+});
+
+describe('requireBingoAdmin', () => {
   it('lets staff manage any bingo without asking Discord', async () => {
     const request = await visitor({ staff: true });
     await expect(
@@ -84,10 +106,10 @@ describe('requireBingoAdmin', () => {
     await expect(requireBingoAdmin(request, undefined)).resolves.toMatchObject({
       isStaff: true,
     });
-    expect(getGuildAdministrator).not.toHaveBeenCalled();
+    expect(getGuildManager).not.toHaveBeenCalled();
   });
 
-  it("lets an Administrator of the bingo's server manage that bingo, as nobody's staff", async () => {
+  it("lets an Administrator of the bingo's server, or a holder of its approver role, manage that bingo, as nobody's staff", async () => {
     const request = await visitor({ discord: { discordId: ADMIN } });
     await expect(requireBingoAdmin(request, 'clan-clash')).resolves.toEqual({
       discordId: ADMIN,
@@ -96,33 +118,40 @@ describe('requireBingoAdmin', () => {
       isStaff: false,
       isModerator: false,
     });
-    expect(getGuildAdministrator).toHaveBeenCalledWith(ADMIN, 'clan-server');
+    expect(getGuildManager).toHaveBeenCalledWith(
+      ADMIN,
+      'clan-server',
+      'staff-role',
+    );
   });
 
   it('gives them nothing without a bingo: the desk and every other screen are for staff', async () => {
     const request = await visitor({ discord: { discordId: ADMIN } });
     expect(await sentTo(request, undefined)).toBe('/login');
-    expect(getGuildAdministrator).not.toHaveBeenCalled();
+    expect(getGuildManager).not.toHaveBeenCalled();
   });
 
-  it("sends back to sign-in anyone who is not an Administrator there, or who asks for Sanguine's own bingo or one that does not exist", async () => {
+  it("sends back to sign-in anyone who manages nothing there, or who asks for Sanguine's own bingo or one that does not exist", async () => {
     const request = await visitor({ discord: { discordId: ADMIN } });
-    vi.mocked(getGuildAdministrator).mockResolvedValueOnce(null);
+    vi.mocked(getGuildManager).mockResolvedValueOnce(null);
     expect(await sentTo(request, 'clan-clash')).toBe(LOGIN);
 
-    vi.mocked(getBingoGuildId).mockResolvedValueOnce('home');
+    vi.mocked(getBingoAccess).mockResolvedValueOnce({
+      ...CLAN_CLASH,
+      guildId: 'home',
+    });
     expect(await sentTo(request, 'clan-clash')).toBe(LOGIN);
 
-    vi.mocked(getBingoGuildId).mockResolvedValueOnce(null);
+    vi.mocked(getBingoAccess).mockResolvedValueOnce(null);
     expect(await sentTo(request, 'clan-clash')).toBe(LOGIN);
-    expect(getGuildAdministrator).toHaveBeenCalledTimes(1);
+    expect(getGuildManager).toHaveBeenCalledTimes(1);
   });
 
   it('refuses when Discord or the events service cannot be asked, and says so in the log', async () => {
     const request = await visitor({ discord: { discordId: ADMIN } });
-    vi.mocked(getGuildAdministrator).mockRejectedValueOnce(new Error('down'));
+    vi.mocked(getGuildManager).mockRejectedValueOnce(new Error('down'));
     expect(await sentTo(request, 'clan-clash')).toBe(LOGIN);
-    vi.mocked(getBingoGuildId).mockRejectedValueOnce(new Error('down'));
+    vi.mocked(getBingoAccess).mockRejectedValueOnce(new Error('down'));
     expect(await sentTo(request, 'clan-clash')).toBe(LOGIN);
     expect(audit).toHaveBeenCalledWith('auth.check_failed', {
       discordId: ADMIN,
@@ -137,7 +166,47 @@ describe('requireBingoAdmin', () => {
     });
     expect(await sentTo(linked, 'clan-clash')).toBe(LOGIN);
     expect(await sentTo(await visitor(), 'clan-clash')).toBe(LOGIN);
-    expect(getGuildAdministrator).not.toHaveBeenCalled();
+    expect(getGuildManager).not.toHaveBeenCalled();
+  });
+});
+
+describe('completeDiscordLogin', () => {
+  const bingo = (slug: string, status: string, guildId = 'clan-server') =>
+    ({ ...CLAN_CLASH, slug, status, guildId }) as Awaited<
+      ReturnType<typeof getAdminBingos>
+    >[number];
+
+  /** Where someone who is not staff lands after signing in from /admin. */
+  const landing = async () => {
+    authenticate.mockResolvedValue({ discordId: ADMIN, isStaff: false });
+    const response = await completeDiscordLogin(
+      new Request('http://localhost/auth/discord/callback'),
+    );
+    return response.headers.get('Location');
+  };
+
+  it('lands them on the open bingo they manage, asking only about open bingos in other servers', async () => {
+    vi.mocked(getAdminBingos).mockResolvedValue([
+      bingo('last-year', 'COMPLETED'),
+      bingo('sanguine-bingo', 'ACTIVE', 'home'),
+      bingo('clan-clash', 'DRAFT'),
+    ]);
+    expect(await landing()).toBe('/admin/bingo/clan-clash');
+    expect(getGuildManager).toHaveBeenCalledTimes(1);
+    expect(getGuildManager).toHaveBeenCalledWith(
+      ADMIN,
+      'clan-server',
+      'staff-role',
+    );
+  });
+
+  it('turns them away when they manage none, or when that cannot be asked', async () => {
+    vi.mocked(getAdminBingos).mockResolvedValue([bingo('clan-clash', 'DRAFT')]);
+    vi.mocked(getGuildManager).mockResolvedValueOnce(null);
+    expect(await landing()).toBe('/login');
+
+    vi.mocked(getAdminBingos).mockRejectedValueOnce(new Error('down'));
+    expect(await landing()).toBe('/login');
   });
 });
 
@@ -152,6 +221,6 @@ describe('logout', () => {
       headers: { Cookie: cleared.map(c => c.split(';')[0]).join('; ') },
     });
     expect(await sentTo(signedOut, 'clan-clash')).toBe(LOGIN);
-    expect(getGuildAdministrator).not.toHaveBeenCalled();
+    expect(getGuildManager).not.toHaveBeenCalled();
   });
 });

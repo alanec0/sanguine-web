@@ -130,18 +130,19 @@ interface IRawGuild {
   roles: IRawGuildRole[];
 }
 
-// Asked on every request an outside admin makes. A removed Administrator keeps
-// the page for a minute, and for ten more while Discord cannot be read.
-const ADMINISTRATOR_TTL_MS = 60 * 1000;
-const ADMINISTRATOR_STALE_MS = 10 * 60 * 1000;
+// Asked on every request someone from the bingo's server makes. Whoever lost the
+// permission or the role keeps the page for a minute, and for ten more while
+// Discord cannot be read.
+const MANAGER_TTL_MS = 60 * 1000;
+const MANAGER_STALE_MS = 10 * 60 * 1000;
 
-const guildAdministratorFetcher = createCachedFetcher(
-  'discordGuildAdministrator',
+const guildManagerFetcher = createCachedFetcher(
+  'discordGuildManager',
   async (key: string): Promise<IGuildMember | null> => {
-    const [guild, discordId] = key.split(':');
+    const [guild, discordId, roleId] = key.split(':');
     const member = await getGuildMember(discordId, guild);
-    if (!member) {
-      return null;
+    if (!member || (roleId && member.roles.includes(roleId))) {
+      return member;
     }
     const { owner_id: ownerId, roles } = await discordFetchJson<IRawGuild>(
       `/guilds/${guild}`,
@@ -154,18 +155,20 @@ const guildAdministratorFetcher = createCachedFetcher(
       ? member
       : null;
   },
-  { ttlMs: ADMINISTRATOR_TTL_MS, staleOnErrorMs: ADMINISTRATOR_STALE_MS },
+  { ttlMs: MANAGER_TTL_MS, staleOnErrorMs: MANAGER_STALE_MS },
 );
 
 /**
- * The member, when they own that server or hold Administrator in it: whoever the
- * events bot takes `/bingoadmin` from there. Null for anyone else.
+ * The member, when they own that server, hold Administrator in it (whoever the
+ * events bot takes `/bingoadmin` from there) or hold `roleId`, a bingo's
+ * approver role. Null for anyone else.
  */
-export const getGuildAdministrator = (
+export const getGuildManager = (
   discordId: string,
   guild: string,
+  roleId: string | null,
 ): Promise<IGuildMember | null> =>
-  guildAdministratorFetcher(`${guild}:${discordId}`);
+  guildManagerFetcher(`${guild}:${discordId}:${roleId ?? ''}`);
 
 interface IListedGuildMember {
   roles: string[];

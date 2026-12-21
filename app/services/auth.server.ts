@@ -7,14 +7,18 @@ import {
 import { Authenticator } from 'remix-auth';
 import { OAuth2Strategy } from 'remix-auth-oauth2';
 import {
-  getGuildAdministrator,
+  getGuildManager,
   getGuildMember,
   HOME_GUILD_ID,
   IGuildMember,
   memberDisplayName,
 } from '~/services/discord-admin-service.server';
 import { audit } from '~/services/audit.server';
-import { getBingoGuildId } from '~/services/events-admin-service.server';
+import {
+  getAdminBingos,
+  getBingoAccess,
+  type IBingoAccess,
+} from '~/services/events-admin-service.server';
 import {
   clearedParticipantCookie,
   getDiscordSignedInId,
@@ -25,6 +29,7 @@ import {
   adminBingoSlug,
   bingoReturnPath,
 } from '~/utils/bingo-ref';
+import { isOpenBingo } from '~/utils/bingo-view';
 
 /**
  * Discord OAuth for the admin portal. Anyone can complete Discord's side of the
@@ -224,17 +229,25 @@ export const beginDiscordLogin = async (request: Request): Promise<never> => {
   throw redirect('/login');
 };
 
+// Who manages a bingo in another server besides staff: that server's
+// Administrators and whoever holds the bingo's approver role there. With no home
+// server set, Sanguine's own bingo could not be told apart.
+const managerOf = (
+  discordId: string,
+  { guildId, approverRoleId }: IBingoAccess,
+): Promise<IGuildMember | null> =>
+  HOME_GUILD_ID && guildId !== HOME_GUILD_ID
+    ? getGuildManager(discordId, guildId, approverRoleId)
+    : Promise.resolve(null);
+
 /** The member, when they may manage that bingo without being staff; else null. */
-const getBingoAdministrator = async (
+const getBingoManager = async (
   discordId: string,
   slug: string,
 ): Promise<IGuildMember | null> => {
   try {
-    const guildId = await getBingoGuildId(slug);
-    // With no home server set, Sanguine's own bingo could not be told apart
-    return HOME_GUILD_ID && guildId && guildId !== HOME_GUILD_ID
-      ? await getGuildAdministrator(discordId, guildId)
-      : null;
+    const access = await getBingoAccess(slug);
+    return access ? await managerOf(discordId, access) : null;
   } catch (error) {
     audit('auth.check_failed', {
       discordId,
@@ -245,12 +258,33 @@ const getBingoAdministrator = async (
   }
 };
 
+/** The admin page of an open bingo they manage without being staff; else null. */
+const getManagedBingoPath = async (
+  discordId: string,
+): Promise<string | null> => {
+  try {
+    const open = (await getAdminBingos()).filter(isOpenBingo);
+    const managers = await Promise.all(
+      open.map(event => managerOf(discordId, event)),
+    );
+    const managed = open.find((_, index) => managers[index]);
+    return managed ? adminBingoPath(managed.slug) : null;
+  } catch (error) {
+    audit('auth.check_failed', {
+      discordId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return null;
+  }
+};
+
 /**
  * Finishes the dance on the callback. Whoever completes it is signed in as a
  * bingo participant. Staff also get a session and land on /admin, or back on the
  * page they started from. Anyone else gets no session: they return to the bingo
- * page they started from, or to the bingo admin page requireBingoAdmin lets them
- * manage, or to /login with NOT_STAFF_MESSAGE flashed.
+ * page they started from, or to a bingo admin page requireBingoAdmin lets them
+ * manage (the one they asked for, or from /admin the one they have), or to
+ * /login with NOT_STAFF_MESSAGE flashed.
  */
 export const completeDiscordLogin = async (
   request: Request,
@@ -267,21 +301,21 @@ export const completeDiscordLogin = async (
       'Set-Cookie',
       await returnToCookie.serialize('', { maxAge: 0 }),
     );
-    const adminSlug = returnTo ? adminBingoSlug(returnTo) : null;
-    // A bingo page takes anyone; a bingo's admin page, its own server's admins
-    const mayLand =
-      user.isStaff ||
-      (adminSlug
-        ? !!(await getBingoAdministrator(user.discordId, adminSlug))
-        : !!returnTo);
-    if (!mayLand) {
-      throw new Error(NOT_STAFF_MESSAGE);
-    }
     if (user.isStaff) {
       session.set('user', user);
       headers.append('Set-Cookie', await sessionStorage.commitSession(session));
+      return redirect(returnTo ?? '/admin', { headers });
     }
-    return redirect(returnTo ?? '/admin', { headers });
+    const adminSlug = returnTo ? adminBingoSlug(returnTo) : null;
+    // A bingo page takes anyone; a bingo's admin page, whoever manages it
+    const landing =
+      adminSlug && !(await getBingoManager(user.discordId, adminSlug))
+        ? null
+        : returnTo ?? (await getManagedBingoPath(user.discordId));
+    if (!landing) {
+      throw new Error(NOT_STAFF_MESSAGE);
+    }
+    return redirect(landing, { headers });
   } catch (error) {
     if (error instanceof Response) {
       throw error;
@@ -356,9 +390,9 @@ export const requireStaff = async (request: Request): Promise<ISessionUser> => {
 
 /**
  * Who may manage a bingo: staff, or for a bingo in another server an
- * Administrator of that server signed in with Discord (whoever the events bot
- * takes `/bingoadmin` from there). Those hold no session: Discord is asked on
- * every request, for that one bingo. With no slug this is requireStaff.
+ * Administrator of that server or a holder of the bingo's approver role there,
+ * signed in with Discord. Those hold no session: Discord is asked on every
+ * request, for that one bingo. With no slug this is requireStaff.
  */
 export const requireBingoAdmin = async (
   request: Request,
@@ -369,7 +403,7 @@ export const requireBingoAdmin = async (
     return requireStaff(request);
   }
   const discordId = await getDiscordSignedInId(request);
-  const member = discordId && (await getBingoAdministrator(discordId, slug));
+  const member = discordId && (await getBingoManager(discordId, slug));
   if (!discordId || !member) {
     if (discordId) {
       audit('auth.denied', {

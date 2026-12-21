@@ -20,13 +20,17 @@ export interface IBingoAdminPage {
   guilds: IBotGuild[];
   guildId: string;
   maySetUpServer: boolean;
+  /** Who a bingo's approvers are is for staff to say */
+  mayPickApprovers: boolean;
+  /** In a server other than Sanguine's the approver role opens this page too */
+  approversManageBingo: boolean;
   publicPath: string;
   apiError: string | null;
 }
 
 /**
- * The page as an Administrator of the bingo's own server gets it (see
- * requireBingoAdmin): the bingo and that server. Every field is named, so a new
+ * The page as someone of the bingo's own server gets it, an Administrator or a
+ * holder of its approver role (see requireBingoAdmin): the bingo and that server. Every field is named, so a new
  * one does not compile until someone decides whether they get it.
  */
 export const outsideAdminPage = ({
@@ -35,6 +39,7 @@ export const outsideAdminPage = ({
   roles,
   dropSources,
   guilds,
+  approversManageBingo,
   publicPath,
   apiError,
 }: IBingoAdminPage): IBingoAdminPage => {
@@ -44,12 +49,14 @@ export const outsideAdminPage = ({
     channels,
     roles,
     dropSources,
+    approversManageBingo,
     publicPath,
     apiError,
     guildId,
     guilds: guilds.filter(guild => guild.id === guildId),
     members: [],
     maySetUpServer: false,
+    mayPickApprovers: false,
   };
 };
 
