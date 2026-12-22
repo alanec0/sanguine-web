@@ -9,7 +9,7 @@ interface ICategoriesFooterProps {
 }
 
 /**
- * Wiki-style "Categories:" footer strip, generated from the record — the
+ * Wiki-style "Categories:" footer strip, generated from the member's data — the
  * primary category links back to its list page, the rest read as plain tags.
  */
 export function CategoriesFooter({

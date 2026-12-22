@@ -7,11 +7,11 @@ interface IArticleTitleProps {
 
 /**
  * Wiki-article title block: the subject's name over a gray hairline with the
- * records tagline beneath it. Opens every article-style detail page.
+ * tagline beneath it. Opens every article-style detail page.
  */
 export function ArticleTitle({
   title,
-  tagline = 'From the records of Sanguine',
+  tagline = 'From the Sanguine clan',
 }: IArticleTitleProps) {
   return (
     <Box className="border-b border-gray-700 pb-2">

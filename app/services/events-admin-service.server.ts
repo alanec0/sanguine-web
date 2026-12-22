@@ -327,7 +327,7 @@ export interface IAdminBingoStanding
   memberDiscordIds: string[];
   /**
    * In-game names by Discord id, kept where teams are Discord roles: those
-   * players are from other clans, so the clan's own records do not know them.
+   * players are from other clans, so the clan does not know them.
    * Absent on older API deploys.
    */
   memberNames?: Record<string, string>;

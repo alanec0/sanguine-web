@@ -463,7 +463,7 @@ export const mockDraftAdminBingo: IAdminBingo = {
   })),
 };
 
-// Players from another clan: unknown to the clan's records, so the name each
+// Players from another clan: unknown to the clan, so the name each
 // typed on the join panel is all there is to show
 const guests = (prefix: string, names: string[]): Record<string, string> =>
   Object.fromEntries(names.map((name, i) => [`${prefix}${i + 1}`, name]));

@@ -86,7 +86,7 @@ export default function Drops() {
     setSearchParams({ page: String(page) });
   };
 
-  // Narrate the page's numbers: the full record count, and what the drops on
+  // Narrate the page's numbers: the full drop count, and what the drops on
   // this page are worth together (clauses drop out when there's nothing to say).
   const pageGP = recentDrops.reduce(
     (sum, item) => sum + (item.osrsData?.price ?? 0),
@@ -103,7 +103,7 @@ export default function Drops() {
           <span className="font-semibold text-white">
             {totalCount.toLocaleString('en-US')}
           </span>{' '}
-          drops on the record
+          drops logged
           {pageGP > 0 && (
             <>
               , the {recentDrops.length} shown worth <CoinsIcon />{' '}

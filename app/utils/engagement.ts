@@ -235,7 +235,7 @@ export interface ISystemEngagement {
   events: number;
   /**
    * Days of the window the system existed for, from its first record in the loaded history.
-   * Equals the window length for anything older than the history; 0 when nothing is on record.
+   * Equals the window length for anything older than the history; 0 when there is none.
    */
   liveDays: number;
   /** True when the system's first record falls inside the window. */

@@ -24,7 +24,7 @@ export interface IRsnMemberBridge extends IRsnOwners {
   roleByRsn: Map<string, string>;
 }
 
-/** Which member owns each in-game name, from the clan's own records alone. */
+/** Which member owns each in-game name, from the clan's own data alone. */
 export const getRsnOwners = async (): Promise<IRsnOwners> => {
   const [users, userAlts] = await Promise.all([
     getUsersWithNicknames(),

@@ -23,7 +23,7 @@ export function TaskArt({ src }: { src: string }) {
   );
 }
 
-/** A member's name: red and linked when the clan records know them, else gray. */
+/** A member's name: red and linked when they are a known member, else gray. */
 export function MemberName({
   memberId,
   memberName,
