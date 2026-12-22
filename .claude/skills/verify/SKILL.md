@@ -59,3 +59,6 @@ window marker set before navigating (still present means no full reload).
 - Recharts entrance animations may not have painted at screenshot time — an
   "empty" chart with axes drawn is usually the animation, not missing data.
   Interactive elements can be clicked via `Runtime.evaluate` (`el.click()`).
+  A scripted click moves no focus, so check Radix Tabs, and anything else that
+  reacts to focus, with real pointer input (`Input.dispatchMouseEvent`): see the
+  tabs gotcha under "Interaction gotchas" in CLAUDE.md.
