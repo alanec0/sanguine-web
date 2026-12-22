@@ -625,9 +625,8 @@ export default function Slayer() {
                 <>
                   Every completed task pays{' '}
                   <span className="text-osrs-gold">clan points</span> on top of
-                  whatever the drop was already worth, and more for the bosses
-                  where a point-worthy drop takes longer to land. Your task card
-                  in Discord shows what the task in hand pays.
+                  whatever the drop was already worth. Bosses that take longer
+                  pay more.
                 </>
               ) : (
                 <>
