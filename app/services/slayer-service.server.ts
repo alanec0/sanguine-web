@@ -22,7 +22,10 @@ export interface ISlayerWheel {
   name: string;
   /** Event-mode bonus multiplier on drop points (1 during the standing grind). */
   multiplier: number;
-  /** Flat clan points paid per completed task (0 during competitions). */
+  /**
+   * Positive while the wheel pays clan points per completed task (0 during competitions). Only
+   * the sign means anything: the bot decides the amount per boss and no longer reads this back.
+   */
   taskClanPoints: number;
   startingRerolls: number;
   rerollEarnRate: number;
@@ -50,7 +53,7 @@ export interface ISlayerCompletion {
   dropPoints: number;
   /** Event-mode bonus drop points paid on top (0 during the standing grind). */
   bonusPoints: number;
-  /** Flat clan points the completion paid. */
+  /** Clan points the completion paid: the reward of that boss when it was completed. */
   clanPoints: number;
   completedAt: string;
   /** The account the drop came from, when it wasn't the main. */

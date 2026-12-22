@@ -624,10 +624,9 @@ export default function Slayer() {
               {rulesWheel.taskClanPoints > 0 ? (
                 <>
                   Every completed task pays{' '}
-                  <span className="text-osrs-gold">
-                    {rulesWheel.taskClanPoints} clan points
-                  </span>{' '}
-                  on top of whatever the drop was already worth.
+                  <span className="text-osrs-gold">clan points</span> on top of
+                  whatever the drop was already worth. Bosses that take longer
+                  pay more.
                 </>
               ) : (
                 <>
