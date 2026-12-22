@@ -199,7 +199,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
           to: historicalAwards[0].createdAt,
         }
       : null;
-  // Slayer's clan-bucket audits are the reconciling total: the flat per-task rewards the spin
+  // Slayer's clan-bucket audits are the reconciling total: the per-task rewards the spin
   // documents carry, plus anything else the wheel paid (competition podium prizes). The
   // difference between the two is surfaced as one prize line rather than guessed at per row.
   const slayerAuditPoints = userAuditData

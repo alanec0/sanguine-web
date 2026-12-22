@@ -10,7 +10,7 @@ export const SLAYER_ICON =
 
 /** Wheel modes, mirroring the bot's WheelMode enum. */
 export const WHEEL_MODE = {
-  /** The always-on grind: flat clan points per completed task, no end date. */
+  /** The always-on grind: clan points per completed task, no end date. */
   STANDING: 'STANDING',
   /** A time-boxed competition: bonus drop points, a leaderboard, prizes. */
   EVENT: 'EVENT',

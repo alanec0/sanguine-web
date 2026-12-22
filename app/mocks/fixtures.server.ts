@@ -306,24 +306,29 @@ export const MOCK_MONTHLY_WINNERS: MockMonthlyWinner[] = buildMonthlyWinners();
 // ---- Sanguine Slayer ----
 
 // Real WOM metric slugs and the display names the bot spins them with, so mocked tasks resolve
-// to the same wiki thumbnails production does.
-const SLAYER_BOSSES: [metric: string, displayName: string][] = [
-  ['vorkath', 'Vorkath'],
-  ['zulrah', 'Zulrah'],
-  ['cerberus', 'Cerberus'],
-  ['general_graardor', 'General Graardor'],
-  ['kreearra', "Kree'Arra"],
-  ['the_whisperer', 'The Whisperer'],
-  ['vardorvis', 'Vardorvis'],
-  ['nex', 'Nex'],
-  ['araxxor', 'Araxxor'],
-  ['duke_sucellus', 'Duke Sucellus'],
-  ['alchemical_hydra', 'Alchemical Hydra'],
-  ['phosanis_nightmare', "Phosani's Nightmare"],
-  ['barrows_chests', 'Barrows Chests'],
-  ['scurrius', 'Scurrius'],
-  ['yama', 'Yama'],
-  ['chambers_of_xeric', 'Chambers Of Xeric'],
+// to the same wiki thumbnails production does. The third value is the clan points a standing
+// task on that boss pays: the bot scales it from 7 to 20 by how long the boss takes.
+const SLAYER_BOSSES: [
+  metric: string,
+  displayName: string,
+  taskClanPoints: number,
+][] = [
+  ['vorkath', 'Vorkath', 20],
+  ['zulrah', 'Zulrah', 7],
+  ['cerberus', 'Cerberus', 7],
+  ['general_graardor', 'General Graardor', 7],
+  ['kreearra', "Kree'Arra", 7],
+  ['the_whisperer', 'The Whisperer', 13],
+  ['vardorvis', 'Vardorvis', 14],
+  ['nex', 'Nex', 13],
+  ['araxxor', 'Araxxor', 8],
+  ['duke_sucellus', 'Duke Sucellus', 11],
+  ['alchemical_hydra', 'Alchemical Hydra', 12],
+  ['phosanis_nightmare', "Phosani's Nightmare", 16],
+  ['barrows_chests', 'Barrows Chests', 7],
+  ['scurrius', 'Scurrius', 20],
+  ['yama', 'Yama', 19],
+  ['chambers_of_xeric', 'Chambers Of Xeric', 14],
 ];
 
 const objectId = () =>
@@ -361,7 +366,7 @@ export const MOCK_WHEELS = [
     mode: 'STANDING',
     name: 'Sanguine Slayer',
     multiplier: 1,
-    taskClanPoints: 5,
+    taskClanPoints: 7,
     startingRerolls: 3,
     rerollEarnRate: 0.3,
     respinCooldownHours: 8,
@@ -424,11 +429,12 @@ const buildSpin = (
   spunAt: Date,
   {
     multiplier,
-    taskClanPoints,
-  }: { multiplier: number; taskClanPoints: number },
+    paysTaskClanPoints,
+  }: { multiplier: number; paysTaskClanPoints: boolean },
 ): MockSpin => {
-  const [bossMetric, bossDisplayName] =
+  const [bossMetric, bossDisplayName, bossClanPoints] =
     faker.helpers.arrayElement(SLAYER_BOSSES);
+  const taskClanPoints = paysTaskClanPoints ? bossClanPoints : 0;
   const useAlt = user.alts.length > 0 && faker.datatype.boolean(0.25);
   const dropPoints = faker.number.int({ min: 1, max: 90 });
   const completedAt = new Date(
@@ -485,7 +491,7 @@ const buildSpins = (): MockSpin[] => {
             { value: 'REPLACED', weight: 3 },
           ]),
           faker.date.between({ from: '2026-05-02', to: '2026-08-04' }),
-          { multiplier: 1, taskClanPoints: 5 },
+          { multiplier: 1, paysTaskClanPoints: true },
         ),
     ),
   );
@@ -497,7 +503,7 @@ const buildSpins = (): MockSpin[] => {
         user,
         'ACTIVE',
         faker.date.between({ from: '2026-08-04', to: '2026-08-06' }),
-        { multiplier: 1, taskClanPoints: 5 },
+        { multiplier: 1, paysTaskClanPoints: true },
       ),
     );
   // The July competition: double points, no per-task clan points, all long since finished.
@@ -511,7 +517,7 @@ const buildSpins = (): MockSpin[] => {
           { value: 'EXPIRED', weight: 1 },
         ]),
         faker.date.between({ from: '2026-07-06', to: '2026-07-12' }),
-        { multiplier: 2, taskClanPoints: 0 },
+        { multiplier: 2, paysTaskClanPoints: false },
       ),
     ),
   );
