@@ -5,7 +5,7 @@ import { getSlayerBossImageUrl } from '~/utils/slayer';
 // Clan bounties: the Slayer Master puts a boss up, and the first N members to get a point-worthy
 // drop from it win clan points. The Discord bot keeps one document per bounty with the winners
 // embedded in claim order. This service turns those rows into the shapes the site renders: the
-// bounty board, and one member's record of bounties won.
+// bounty board, and one member's bounties won.
 
 /** One winner of a bounty, with the drop that claimed it. */
 export interface IBountyClaim {

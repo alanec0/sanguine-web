@@ -25,7 +25,7 @@ describe('eventsApiFailure', () => {
     ]);
   });
 
-  it("looks nobody up in the clan's records for anyone else", async () => {
+  it("looks nobody up among the clan's members for anyone else", async () => {
     vi.mocked(getMemberNameMap).mockClear();
     expect(await errorsOf(false)).toEqual([
       'Already on another: member 900000000000000001 (Reapers).',

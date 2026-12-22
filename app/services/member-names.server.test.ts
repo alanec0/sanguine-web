@@ -21,7 +21,7 @@ const bingoIn = (guildId: string, rosterFromRoles = false) =>
   }) as unknown as IAdminBingo;
 
 describe('getBingoPeople', () => {
-  it("names everyone from the clan's records and its Discord server in Sanguine's own bingo", async () => {
+  it("names everyone from the clan's members and its Discord server in Sanguine's own bingo", async () => {
     const { nameByDiscordId, guestIds } = await getBingoPeople(
       bingoIn('home'),
       ['member', 'outsider'],

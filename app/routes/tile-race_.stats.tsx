@@ -57,8 +57,8 @@ export async function loader() {
       teamId: standing.teamId,
     })),
   );
-  // Submitter ids resolve to clan nicknames here; a submitter the clan records
-  // don't know stays nameless in the UI.
+  // Submitter ids resolve to clan nicknames here; a submitter the clan
+  // doesn't know stays nameless in the UI.
   const nameByDiscordId = await getNicknameMapByDiscordIds(
     distinct(rawDrops.map(drop => drop.submittedByDiscordId)),
   );

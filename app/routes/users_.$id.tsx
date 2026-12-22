@@ -132,7 +132,7 @@ export async function loader({ params }: LoaderFunctionArgs) {
   const dropAuditData = userAuditData.filter(x => !isClanPointAudit(x));
 
   // Skip purchases spend the stored clanPoints balance. The article shows LIFETIME EARNED
-  // (a record never shrinks because its subject went shopping), so add the spend back and
+  // (what a member earned never shrinks because they went shopping), so add the spend back and
   // surface the current spendable balance separately. The rows double as the purchase
   // ledger on the Clan points tab — the audit records only the points debited, not the
   // skip count (the price is retunable live, so it can't be derived back).
@@ -758,7 +758,7 @@ export default function UserById() {
               </InfoboxRow>
             )}
           </dl>
-          {/* Second infobox band, wiki-style — vitals above, the clan record below */}
+          {/* Second infobox band, wiki-style — vitals above, clan stats below */}
           <InfoboxBand>Clan record</InfoboxBand>
           <dl>
             <InfoboxRow label="Drop points" valueClassName="text-white">
@@ -885,7 +885,7 @@ export default function UserById() {
             <Link to="/" className={proseLinkClass}>
               Sanguine
             </Link>
-            , {isGuest ? 'on the record' : 'a member'} since{' '}
+            , {isGuest ? 'with us' : 'a member'} since{' '}
             <LocalDate date={user.joined} format="MMMM YYYY" />
             {hasAlts && <>, playing across {1 + userAlts.length} accounts</>}.
             {(user.points > 0 || user.clanPoints > 0) && (
@@ -2055,7 +2055,7 @@ export default function UserById() {
         </Box>
       </div>
 
-      {/* Categories — the wiki's footer strip, generated from the record */}
+      {/* Categories — the wiki's footer strip, generated from the member's data */}
       <CategoriesFooter
         to="/users"
         primaryLabel={isGuest ? 'Sanguine guests' : 'Sanguine members'}
@@ -2075,8 +2075,7 @@ export function ErrorBoundary() {
     <Container size="4" mt="3" pb="6">
       <ArticleTitle title="No such member" />
       <Text as="p" size="3" className="mt-4 text-gray-400">
-        The records of Sanguine hold no member by that id. Nothing interesting
-        happens. Try the{' '}
+        Sanguine has no member by that id. Nothing interesting happens. Try the{' '}
         <Link to="/users" className={proseLinkClass}>
           member hiscores
         </Link>{' '}

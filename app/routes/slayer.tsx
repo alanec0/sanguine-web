@@ -127,7 +127,7 @@ export default function Slayer() {
     const member = members[row.discordId];
     return {
       ...row,
-      // Members who left keep their record; the roster just can't name them.
+      // Members who left stay listed; the roster just can't name them.
       name: member?.nickname ?? 'Former member',
       role: member?.role ?? 'Guest',
       isMember: member !== undefined,

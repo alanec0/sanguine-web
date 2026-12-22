@@ -20,7 +20,7 @@ const readNicknames = createCachedFetcher(
   { ttlMs: 60_000 },
 );
 
-/** Clan nicknames by Discord id; an id the clan has no record of is left out. */
+/** Clan nicknames by Discord id; an id the clan does not know is left out. */
 const getClanNicknames = async (
   discordIds: string[],
 ): Promise<Record<string, string>> => {
@@ -72,7 +72,7 @@ export const getMemberNameMap = async (
 export interface IBingoPeople {
   nameByDiscordId: Record<string, string>;
   /**
-   * Players the clan has no record of (another clan's, in a multi-clan bingo).
+   * Players the clan does not know (another clan's, in a multi-clan bingo).
    * They have no profile to link to, and their Discord ids must not reach a browser.
    */
   guestIds: Set<string>;

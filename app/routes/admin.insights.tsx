@@ -456,7 +456,7 @@ const AltNote = ({ alt }: IAltNoteProps) =>
     </Text>
   ) : null;
 
-/** Days since, as "3d" or "today", or a dimmed "none" when there is nothing on record. */
+/** Days since, as "3d" or "today", or a dimmed "none" when there is nothing. */
 const daysAgo = (days: number | null) =>
   days === null ? (
     <span className="text-gray-600">none</span>

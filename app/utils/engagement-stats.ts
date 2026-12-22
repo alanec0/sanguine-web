@@ -338,7 +338,7 @@ export interface IActivationFunnel {
 
 /**
  * How quickly new members first touch a clan system. `firstActionAt` is each member's earliest
- * action on record; joiners with none, or whose first action predates their join date (a
+ * action; joiners with none, or whose first action predates their join date (a
  * re-join), count as not activated.
  */
 export const activationFunnel = (
