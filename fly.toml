@@ -11,7 +11,7 @@ primary_region = 'dfw'
 [env]
   # Channels of the clan's Discord that Wrapped links to (ids, not secrets)
   RAID_SUBMISSIONS_CHANNEL_ID = '1523847849941536778'
-  PLUGIN_GUIDE_CHANNEL_ID = '1580689273852661790'
+  PLUGIN_GUIDE_CHANNEL_ID = '1585469489393442907'
 
 [http_service]
   internal_port = 3000
