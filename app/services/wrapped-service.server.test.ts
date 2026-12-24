@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getWrappedYear } from '~/data/wrapped';
 import { getSessionUser } from '~/services/auth.server';
-import { logWrappedView, requireWrappedYear } from './wrapped-service.server';
+import {
+  logWrappedView,
+  requireWrappedYear,
+  wrappedCardCaching,
+} from './wrapped-service.server';
 
 const info = vi.hoisted(() => vi.fn());
 
@@ -98,5 +102,30 @@ describe('logWrappedView', () => {
       page,
     );
     expect(info.mock.calls[0][0]).toMatchObject({ bot: true });
+  });
+});
+
+describe('wrappedCardCaching', () => {
+  it('lets nobody keep the card of a hidden year', () => {
+    expect(wrappedCardCaching(false, true)).toBe('private, no-store');
+    expect(wrappedCardCaching(false, false)).toBe('private, no-store');
+  });
+
+  it('lets a browser keep the current card of a published year for good', () => {
+    expect(wrappedCardCaching(true, true)).toBe(
+      'private, max-age=31536000, immutable',
+    );
+  });
+
+  it('has a card from an earlier compile asked for again', () => {
+    expect(wrappedCardCaching(true, false)).toBe('no-cache');
+  });
+
+  // A cache in front of the site answers without the gate
+  it('never calls a card public', () => {
+    const all = [true, false].flatMap(published =>
+      [true, false].map(current => wrappedCardCaching(published, current)),
+    );
+    expect(all.filter(value => /public|s-maxage/.test(value))).toEqual([]);
   });
 });
