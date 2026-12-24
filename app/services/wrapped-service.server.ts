@@ -26,6 +26,19 @@ export const requireWrappedYear = async (
 };
 
 /**
+ * Who may keep a share card, and for how long. A card is behind the gate, so only the browser
+ * that asked may keep one (`private`): a cache in front of the site (Cloudflare) answers
+ * without the gate, and would go on serving a card after its year was hidden or its member had
+ * left. `current` is a card asked for by the compile it came from (`?v=`), which never changes.
+ */
+export const wrappedCardCaching = (published: boolean, current: boolean) =>
+  !published
+    ? 'private, no-store'
+    : current
+      ? 'private, max-age=31536000, immutable'
+      : 'no-cache';
+
+/**
  * One line for each member page served, which the ops dashboard counts: whose page it was, and
  * whether a bot asked (a chat app building a link preview, a crawler). Nothing about the visitor.
  */
