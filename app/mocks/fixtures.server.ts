@@ -705,7 +705,40 @@ const buildCompetitions = (): MockCompetition[] => {
   }).sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
 };
 
-export const MOCK_COMPETITIONS: MockCompetition[] = buildCompetitions();
+// A raid learner event, a day in: one competition on every mode of the four raids.
+export const MOCK_LEARNER_COMPETITION: MockCompetition = {
+  id: 172247,
+  title: 'Learner Raid Event January 2027',
+  metric: 'theatre_of_blood',
+  metrics: [
+    'theatre_of_blood',
+    'theatre_of_blood_hard_mode',
+    'chambers_of_xeric',
+    'chambers_of_xeric_challenge_mode',
+    'tombs_of_amascut',
+    'tombs_of_amascut_expert',
+    'the_fractured_archive',
+  ].map(metric => ({
+    weight: 1,
+    metric,
+    createdAt: new Date(Date.now() - 4 * DAY_MS),
+  })),
+  type: 'classic',
+  startsAt: new Date(Date.now() - DAY_MS),
+  endsAt: new Date(Date.now() + 8 * 60 * 60 * 1000),
+  groupId: GROUP_ID,
+  score: 0,
+  createdAt: new Date(Date.now() - 4 * DAY_MS),
+  updatedAt: new Date(),
+  participantCount: 18,
+};
+
+const MOCK_WEEKLY_COMPETITIONS = buildCompetitions();
+
+export const MOCK_COMPETITIONS: MockCompetition[] = [
+  MOCK_LEARNER_COMPETITION,
+  ...MOCK_WEEKLY_COMPETITIONS,
+];
 
 const buildCompetitionPlayer = (user: MockUser, idx: number) => ({
   id: idx + 1,
@@ -780,15 +813,56 @@ const buildBingoCompetitionDetail = () => {
 
 const MOCK_BINGO_COMPETITION_DETAIL = buildBingoCompetitionDetail();
 
+const buildLearnerCompetitionDetail = () => {
+  const participations = MOCK_USERS.slice(
+    0,
+    MOCK_LEARNER_COMPETITION.participantCount,
+  ).map((user, idx) => {
+    const metricDeltas = MOCK_LEARNER_COMPETITION.metrics.map(({ metric }) =>
+      buildMetricDelta(
+        metric,
+        faker.number.int({ min: 0, max: 150 }),
+        faker.helpers.weightedArrayElement([
+          { weight: 5, value: 0 },
+          { weight: 2, value: 1 },
+          { weight: 1, value: faker.number.int({ min: 2, max: 6 }) },
+        ]),
+      ),
+    );
+    const total = buildMetricDelta(
+      'total',
+      metricDeltas.reduce((sum, delta) => sum + delta.values.start, 0),
+      metricDeltas.reduce((sum, delta) => sum + delta.values.gained, 0),
+    );
+    return {
+      playerId: idx + 1,
+      competitionId: MOCK_LEARNER_COMPETITION.id,
+      teamName: null,
+      createdAt: MOCK_LEARNER_COMPETITION.createdAt,
+      updatedAt: MOCK_LEARNER_COMPETITION.updatedAt,
+      player: buildCompetitionPlayer(user, idx),
+      deltas: [total, ...metricDeltas],
+      progress: total.values,
+      levels: total.levels,
+    };
+  });
+  return { ...MOCK_LEARNER_COMPETITION, participations };
+};
+
+const MOCK_LEARNER_COMPETITION_DETAIL = buildLearnerCompetitionDetail();
+
 export const buildCompetitionDetail = (id: number) => {
   if (id === MOCK_BINGO_COMPETITION.id) {
     return MOCK_BINGO_COMPETITION_DETAIL;
+  }
+  if (id === MOCK_LEARNER_COMPETITION.id) {
+    return MOCK_LEARNER_COMPETITION_DETAIL;
   }
   const found = MOCK_COMPETITIONS.find(c => c.id === id);
   const base =
     found ??
     ({
-      ...MOCK_COMPETITIONS[0],
+      ...MOCK_WEEKLY_COMPETITIONS[0],
       id,
       title: faker.lorem.words({ min: 2, max: 4 }),
     } as MockCompetition);

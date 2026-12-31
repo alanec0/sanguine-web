@@ -14,7 +14,7 @@ import { getAllUserAlts } from '~/data/user';
 import { fetchOSRSItem } from '~/services/osrs-wiki-prices-service.server';
 import type { OSRSItem } from '~/utils/osrs-item';
 import { useLocalDayjs } from '~/utils/dayjs';
-import { useState, useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   CartesianGrid,
   Legend,
@@ -30,7 +30,6 @@ import {
   getCompetitionImageUrl,
   getFallbackImageUrl,
   getMetricType,
-  humanizeMetric,
 } from '~/utils/competition-images';
 import { isClanPointAudit } from '~/utils/point-types';
 import { ParticipantBreakdownDialog } from '~/components/ParticipantBreakdownDialog';
@@ -50,7 +49,12 @@ import {
 import {
   competitionScore,
   describeScore,
+  groupRaidModes,
+  isDropOf,
   metricsBesideScore,
+  scoreLabel,
+  sumGained,
+  type IMetricGroup,
 } from '~/utils/competition-score';
 import { proseLinkClass, zebraRowClass } from '~/utils/styles';
 import { LocalDate } from '~/components/LocalDate';
@@ -230,7 +234,8 @@ const matchesMetric = (
   const bossSlug = audit.bossName != null ? toMetricSlug(audit.bossName) : null;
   return compMetrics.some(
     ({ metric }) =>
-      METRICS_COUNTING_EVERY_DROP.has(metric) || metric === bossSlug,
+      METRICS_COUNTING_EVERY_DROP.has(metric) ||
+      (bossSlug !== null && isDropOf(metric, bossSlug)),
   );
 };
 
@@ -257,11 +262,6 @@ const leaderboardGridClass =
 /** The leaderboard column for what the competition ranks on, beside any per-metric ones */
 const TOTAL_COLUMN = 'total';
 
-const scoreFor = (participant: ParticipantInfo, columnKey: string): number =>
-  columnKey === TOTAL_COLUMN
-    ? participant.gained
-    : participant.gainedByMetric[columnKey] ?? 0;
-
 const EventById = () => {
   const data = useLoaderData<typeof loader>();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -286,8 +286,26 @@ const EventById = () => {
     ? COMPETITION_SCORE_OVERRIDES[data.compDetails.id]
     : undefined;
   const metric = isMultiMetric
-    ? scoreOverride?.label ?? 'Score'
+    ? scoreLabel(compMetrics, scoreOverride)
     : getMetricType(data.compDetails.metric);
+  // A multi-metric competition shows each metric beside the total it ranks on,
+  // with the modes of a raid added up in one column
+  const metricColumns = useMemo<IMetricGroup[]>(
+    () =>
+      isMultiMetric
+        ? groupRaidModes(metricsBesideScore(compMetrics, scoreOverride))
+        : [],
+    [isMultiMetric, compMetrics, scoreOverride],
+  );
+  const scoreFor = useCallback(
+    (participant: ParticipantInfo, columnKey: string): number => {
+      const column = metricColumns.find(({ key }) => key === columnKey);
+      return column
+        ? sumGained(participant.gainedByMetric, column.metrics)
+        : participant.gained;
+    },
+    [metricColumns],
+  );
 
   // Build participant map with competition data — main and alt accounts are separate entries
   const participantMap = useMemo(() => {
@@ -576,17 +594,10 @@ const EventById = () => {
             ? b.totalPoints - a.totalPoints
             : scoreFor(b, sortBy) - scoreFor(a, sortBy),
         ),
-    [participantMap, participantPoints, sortBy],
+    [participantMap, participantPoints, sortBy, scoreFor],
   );
 
-  // A multi-metric competition shows each metric beside the total it ranks on
-  const metricColumns = isMultiMetric
-    ? metricsBesideScore(compMetrics, scoreOverride).map(slug => ({
-        key: slug,
-        label: humanizeMetric(slug),
-      }))
-    : [];
-  const totalColumn = { key: TOTAL_COLUMN, label: metric };
+  const totalColumn = { key: TOTAL_COLUMN, label: metric, name: metric };
   const scoreColumns = [...metricColumns, totalColumn];
   // Says what an overridden total is made of, and what sits beside it uncounted
   const scoreNote = scoreOverride
@@ -662,8 +673,8 @@ const EventById = () => {
               className="h-14 w-14 object-contain"
             />
             <Text size="2" align="center" className="text-gray-400">
-              {compMetrics
-                .map(({ metric }) => humanizeMetric(metric))
+              {groupRaidModes(compMetrics.map(({ metric }) => metric))
+                .map(({ name }) => name)
                 .join(' + ')}
             </Text>
           </Flex>
@@ -1055,7 +1066,7 @@ const EventById = () => {
                     {scoreColumns.map(column => (
                       <span
                         key={column.key}
-                        title={column.label}
+                        title={column.name}
                         className={`truncate ${scoreColumnClass(column.key)}`}
                       >
                         {column.label}
